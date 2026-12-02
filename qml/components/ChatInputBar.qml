@@ -6,12 +6,40 @@ Rectangle {
     id: inputBar
     required property QtObject theme
     property bool connected: false
+    property var pendingImageUrls: []
 
     signal attachClicked()
     signal sendTextRequested(string text)
+    signal sendFilesRequested(var urls)
     signal toastRequested(string message)
 
-    implicitHeight: inputRow.implicitHeight + (platformHelper.isAndroid ? 30 : 22)
+    function tryPasteImage() {
+        if (!inputBar.connected || !platformHelper.hasClipboardImage())
+            return false
+        var urls = platformHelper.saveClipboardImagesToTemp()
+        if (!urls || urls.length === 0)
+            return false
+        var next = inputBar.pendingImageUrls.slice()
+        for (var i = 0; i < urls.length; ++i)
+            next.push(urls[i])
+        inputBar.pendingImageUrls = next
+        return true
+    }
+
+    function submitPending() {
+        if (!inputBar.connected)
+            return
+        if (inputBar.pendingImageUrls.length > 0) {
+            inputBar.sendFilesRequested(inputBar.pendingImageUrls)
+            inputBar.pendingImageUrls = []
+        }
+        if (inputArea.text.trim().length > 0) {
+            inputBar.sendTextRequested(inputArea.text)
+            inputArea.clear()
+        }
+    }
+
+    implicitHeight: barColumn.implicitHeight + (platformHelper.isAndroid ? 19 : 11)
     color: theme.chatBarBg
 
     Rectangle {
@@ -22,15 +50,32 @@ Rectangle {
         color: inputBar.theme.divider
     }
 
-    RowLayout {
-        id: inputRow
+    ColumnLayout {
+        id: barColumn
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        anchors.topMargin: 11
-        spacing: 10
+        spacing: 0
+
+        PendingImagePreview {
+            Layout.fillWidth: true
+            theme: inputBar.theme
+            imageUrls: inputBar.pendingImageUrls
+            onRemoveAtRequested: function(idx) {
+                var next = inputBar.pendingImageUrls.slice()
+                next.splice(idx, 1)
+                inputBar.pendingImageUrls = next
+            }
+            onClearAllRequested: inputBar.pendingImageUrls = []
+        }
+
+        RowLayout {
+            id: inputRow
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.topMargin: 11
+            spacing: 10
 
         Button {
             enabled: inputBar.connected
@@ -119,8 +164,10 @@ Rectangle {
                         leftPadding: 14; rightPadding: 14
                         focusPolicy: Qt.NoFocus
                         onClicked: {
-                            var clip = platformHelper.clipboardText()
-                            if (clip && clip.length > 0) inputArea.insert(inputArea.cursorPosition, clip)
+                            if (!inputBar.tryPasteImage()) {
+                                var clip = platformHelper.clipboardText()
+                                if (clip && clip.length > 0) inputArea.insert(inputArea.cursorPosition, clip)
+                            }
                             inputActionBar.close()
                         }
                         background: Rectangle { radius: 10; color: parent.hovered ? inputBar.theme.pageBg : "transparent" }
@@ -227,15 +274,20 @@ Rectangle {
                         }
                     }
 
+                    Keys.onPressed: function(event) {
+                        if (event.matches(StandardKey.Paste)) {
+                            if (inputBar.tryPasteImage()) {
+                                event.accepted = true
+                            }
+                        }
+                    }
+
                     Keys.onReturnPressed: function(event) {
                         if (event.modifiers & Qt.ShiftModifier) {
                             event.accepted = false
                         } else {
                             event.accepted = true
-                            if (inputArea.text.trim().length > 0) {
-                                inputBar.sendTextRequested(inputArea.text)
-                                inputArea.clear()
-                            }
+                            inputBar.submitPending()
                         }
                     }
                 }
@@ -243,15 +295,12 @@ Rectangle {
         }
 
         Button {
-            enabled: inputBar.connected && inputArea.text.trim().length > 0
+            enabled: inputBar.connected && (inputArea.text.trim().length > 0 || inputBar.pendingImageUrls.length > 0)
             Layout.preferredWidth: 68
             Layout.preferredHeight: 44
             Layout.alignment: Qt.AlignBottom
             text: qsTr("发送")
-            onClicked: {
-                inputBar.sendTextRequested(inputArea.text)
-                inputArea.clear()
-            }
+            onClicked: inputBar.submitPending()
 
             background: Rectangle {
                 radius: 22
@@ -267,6 +316,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
+        }
         }
     }
 }

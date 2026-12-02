@@ -105,6 +105,12 @@ Rectangle {
                     bubbleCopyMenu.popup()
                 }
                 onImageClicked: function(u, p, n) { imageViewer.openImage(u, p, n) }
+                onImageContextMenuRequested: function(u, p, n) {
+                    imageActionMenu.targetUrl = u
+                    imageActionMenu.targetPath = p
+                    imageActionMenu.targetName = n
+                    imageActionMenu.popup()
+                }
                 onVideoClicked: function(p) { platformHelper.openFile(p, "video") }
                 onDownloadFileRequested: function(id) { groupManager.downloadGroupFile(id) }
                 onCancelTransferRequested: function(id) { transferManager.cancelTransfer(id) }
@@ -128,6 +134,10 @@ Rectangle {
             onSendTextRequested: function(text) {
                 if (chatPane.isGroupChat) groupManager.sendText(text)
                 else transferManager.sendText(text)
+            }
+            onSendFilesRequested: function(urls) {
+                if (chatPane.isGroupChat) groupManager.sendFiles(urls)
+                else transferManager.sendFiles(urls)
             }
             onToastRequested: function(msg) { chatToast.show(msg) }
         }
@@ -155,6 +165,50 @@ Rectangle {
                 platformHelper.copyToClipboard(bubbleCopyMenu.copyTargetText)
                 chatToast.show(qsTr("已复制"))
             }
+            contentItem: Text {
+                text: parent.text; color: chatPane.theme.textPrimary; font.pixelSize: 14
+                verticalAlignment: Text.AlignVCenter; leftPadding: 10
+            }
+            background: Rectangle { radius: 8; color: parent.highlighted ? chatPane.theme.pageBg : "transparent" }
+        }
+    }
+
+    Menu {
+        id: imageActionMenu
+        property string targetUrl: ""
+        property string targetPath: ""
+        property string targetName: ""
+        padding: 6
+        focus: false
+        modal: false
+
+        background: Rectangle {
+            implicitWidth: 132
+            radius: 14
+            color: chatPane.theme.surfaceBg
+            border.width: 1
+            border.color: chatPane.theme.divider
+        }
+
+        MenuItem {
+            text: qsTr("复制图片")
+            focusPolicy: Qt.NoFocus
+            onTriggered: {
+                var src = imageActionMenu.targetPath.length > 0 ? imageActionMenu.targetPath : imageActionMenu.targetUrl
+                var ok = platformHelper.copyImageToClipboard(src)
+                chatToast.show(ok ? qsTr("已复制图片") : qsTr("复制失败"))
+            }
+            contentItem: Text {
+                text: parent.text; color: chatPane.theme.textPrimary; font.pixelSize: 14
+                verticalAlignment: Text.AlignVCenter; leftPadding: 10
+            }
+            background: Rectangle { radius: 8; color: parent.highlighted ? chatPane.theme.pageBg : "transparent" }
+        }
+
+        MenuItem {
+            text: qsTr("查看大图")
+            focusPolicy: Qt.NoFocus
+            onTriggered: imageViewer.openImage(imageActionMenu.targetUrl, imageActionMenu.targetPath, imageActionMenu.targetName)
             contentItem: Text {
                 text: parent.text; color: chatPane.theme.textPrimary; font.pixelSize: 14
                 verticalAlignment: Text.AlignVCenter; leftPadding: 10

@@ -9,6 +9,7 @@ Item {
 
     signal copyBubbleRequested(string text)
     signal imageClicked(string url, string path, string name)
+    signal imageContextMenuRequested(string url, string path, string name)
     signal videoClicked(string path)
     signal downloadFileRequested(string msgId)
     signal cancelTransferRequested(string msgId)
@@ -145,6 +146,7 @@ Item {
             progress: rowItem.msgData.progress
             maxWidth: bubbleColumn.width
             onImageClicked: function(u, p, n) { rowItem.imageClicked(u, p, n) }
+            onImageContextMenuRequested: function(u, p, n) { rowItem.imageContextMenuRequested(u, p, n) }
             onVideoClicked: function(p) { rowItem.videoClicked(p) }
         }
 

@@ -52,6 +52,8 @@ set(LANDROP_CORE_SOURCES
     src/platform/AndroidStorageBridge.cpp
     src/platform/AndroidIntentBridge.h
     src/platform/AndroidIntentBridge.cpp
+    src/platform/ClipboardBridge.h
+    src/platform/ClipboardBridge.cpp
     src/platform/AndroidHelper.h
     src/platform/AndroidHelper.cpp
 )
@@ -102,6 +104,7 @@ set(LANDROP_QML_FILES
     qml/components/MediaCard.qml
     qml/components/FileCard.qml
     qml/components/MessageRow.qml
+    qml/components/PendingImagePreview.qml
     qml/components/ChatInputBar.qml
     qml/components/ImageLightbox.qml
     qml/dialogs/ConfirmDialog.qml

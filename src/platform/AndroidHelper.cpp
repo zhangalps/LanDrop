@@ -1,6 +1,7 @@
 #include "platform/AndroidHelper.h"
 #include "platform/AndroidIntentBridge.h"
 #include "platform/AndroidStorageBridge.h"
+#include "platform/ClipboardBridge.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
@@ -248,17 +249,27 @@ void AndroidHelper::pickFiles()
 
 void AndroidHelper::copyToClipboard(const QString &text)
 {
-    if (QClipboard *cb = QGuiApplication::clipboard()) {
-        cb->setText(text);
-    }
+    ClipboardBridge::copyText(text);
 }
 
 QString AndroidHelper::clipboardText()
 {
-    if (QClipboard *cb = QGuiApplication::clipboard()) {
-        return cb->text();
-    }
-    return {};
+    return ClipboardBridge::clipboardText();
+}
+
+bool AndroidHelper::hasClipboardImage()
+{
+    return ClipboardBridge::hasClipboardImage();
+}
+
+QList<QUrl> AndroidHelper::saveClipboardImagesToTemp()
+{
+    return ClipboardBridge::saveClipboardImagesToTemp();
+}
+
+bool AndroidHelper::copyImageToClipboard(const QString &pathOrUrl)
+{
+    return ClipboardBridge::copyImageToClipboard(pathOrUrl);
 }
 
 bool AndroidHelper::openFile(const QString &path, const QString &mediaKind)

@@ -16,6 +16,7 @@ Item {
     property real maxWidth: 240
 
     signal imageClicked(string url, string path, string name)
+    signal imageContextMenuRequested(string url, string path, string name)
     signal videoClicked(string path)
 
     implicitWidth: Math.min(maxWidth, 240)
@@ -57,8 +58,16 @@ Item {
         MouseArea {
             anchors.fill: parent
             enabled: mediaCard.done || mediaCard.outgoing
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: mediaCard.imageClicked(mediaCard.fileUrl, mediaCard.filePath, mediaCard.fileName)
+            onClicked: function(mouse) {
+                if (mouse.button === Qt.RightButton) {
+                    mediaCard.imageContextMenuRequested(mediaCard.fileUrl, mediaCard.filePath, mediaCard.fileName)
+                } else {
+                    mediaCard.imageClicked(mediaCard.fileUrl, mediaCard.filePath, mediaCard.fileName)
+                }
+            }
+            onPressAndHold: mediaCard.imageContextMenuRequested(mediaCard.fileUrl, mediaCard.filePath, mediaCard.fileName)
         }
     }
 

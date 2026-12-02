@@ -3,9 +3,12 @@
 #include "core/Protocol.h"
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
+#include "platform/ClipboardBridge.h"
 
+#include <QColor>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QImage>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -345,6 +348,32 @@ private slots:
 
         alice.stop();
         bob.stop();
+    }
+
+    void testClipboardImageCopyAndPaste()
+    {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+
+        const QString srcImgPath = tmpDir.filePath(QStringLiteral("sample.png"));
+        QImage img(32, 32, QImage::Format_ARGB32);
+        img.fill(QColor(59, 130, 246));
+        QVERIFY(img.save(srcImgPath, "PNG"));
+
+        QVERIFY(!ClipboardBridge::copyImageToClipboard(tmpDir.filePath(QStringLiteral("missing.png"))));
+        QVERIFY(ClipboardBridge::copyImageToClipboard(srcImgPath));
+        QVERIFY(ClipboardBridge::hasClipboardImage());
+
+        const QList<QUrl> pasted = ClipboardBridge::saveClipboardImagesToTemp();
+        QCOMPARE(pasted.size(), 1);
+        QVERIFY(pasted.first().isLocalFile());
+
+        const QImage reloaded(pasted.first().toLocalFile());
+        QVERIFY(!reloaded.isNull());
+        QCOMPARE(reloaded.size(), QSize(32, 32));
+
+        ClipboardBridge::copyText(QStringLiteral("plain text only"));
+        QVERIFY(!ClipboardBridge::hasClipboardImage());
     }
 };
 

@@ -135,6 +135,22 @@ Popup {
                     Item { Layout.fillWidth: true }
 
                     Button {
+                        text: qsTr("复制图片")
+                        Layout.preferredHeight: 38
+                        leftPadding: 18; rightPadding: 18
+                        onClicked: {
+                            var src = lightbox.localPath.length > 0 ? lightbox.localPath : lightbox.imageUrl
+                            var ok = platformHelper.copyImageToClipboard(src)
+                            lightbox.toastRequested(ok ? qsTr("已复制图片") : qsTr("复制失败"))
+                        }
+                        background: Rectangle { radius: 19; color: parent.hovered ? "#44FFFFFF" : "#24FFFFFF" }
+                        contentItem: Text {
+                            text: parent.text; color: "#FFFFFF"; font.pixelSize: 13
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Button {
                         visible: platformHelper.isWindows
                         text: qsTr("打开文件夹")
                         Layout.preferredHeight: 38

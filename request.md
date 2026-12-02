@@ -18,6 +18,9 @@
 - **REQ-005**：Android 前台保活服务（避免切后台断联） — `Verified (已验证)`
 - **REQ-006**：支持用户设置上线和下线，下线后不会出现在附近的设备中 — `Verified (已验证)`
 - **REQ-007**：创建 Windows 平台引导安装程序脚本，支持用户通过引导安装该应用，把这些文件统一输出到文件夹 — `Verified (已验证)`
+- **REQ-008**：复制的图片可直接粘贴到聊天输入框预览，支持删除或发送 — `Verified (已验证)`
+- **REQ-009**：聊天记录中的图片支持复制并粘贴到其他应用 — `Verified (已验证)`
+- **REQ-010**：参考 Gemini App 新增设置界面（收敛重命名、在线状态与主题切换）、引入渐变色视觉与全局交互动画 — `In Progress (开发中)`
 
 ---
 
@@ -183,3 +186,40 @@ flowchart LR
 ### 2. 变更追溯与验证
 - 关联文件：[build_installer.ps1](file:///e:/projects/qt_projects/SimpleTrans/installer/build_installer.ps1)、[Program.cs](file:///e:/projects/qt_projects/SimpleTrans/installer/setup_src/Program.cs)、[InstallEngine.cs](file:///e:/projects/qt_projects/SimpleTrans/installer/setup_src/InstallEngine.cs)、[InstallerForm.cs](file:///e:/projects/qt_projects/SimpleTrans/installer/setup_src/InstallerForm.cs)、[LanDrop.iss](file:///e:/projects/qt_projects/SimpleTrans/installer/LanDrop.iss)、[installer/README.md](file:///e:/projects/qt_projects/SimpleTrans/installer/README.md)、[.gitignore](file:///e:/projects/qt_projects/SimpleTrans/.gitignore)
 - 端到端验证：执行 `.\installer\build_installer.ps1` 成功编译 Release 版本并在 `installer/output/` 直接生成单文件图形化安装程序 `LanDrop-Setup-1.0.0.exe`（34.82 MB）。
+
+---
+
+## REQ-008：剪贴板图片粘贴到输入框预览（支持删除或发送）
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-01
+- **原始需求**：拷贝图片后能直接复制到输入框，用户可以选择删除或者发送。
+
+### 1. 分层设计
+- **Platform 层**：新增独立剪贴板桥接模块 [ClipboardBridge.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.h) / [ClipboardBridge.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.cpp)，并在 [AndroidHelper.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.h) / [cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp) 暴露 `hasClipboardImage()` 与 `saveClipboardImagesToTemp()`，同时兼容「截图/位图」与「资源管理器复制的图片文件 URL」。
+- **UI 组件层**：
+  - 拆分独立预览条组件 [PendingImagePreview.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/PendingImagePreview.qml)，支持单张/多张圆角缩略图展示及逐张删除（`×`）或清空。
+  - 在 [ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml) 中拦截 `Ctrl+V`（`StandardKey.Paste`）与输入栏悬浮「粘贴」操作：若剪贴板包含图片则自动加入待发送预览区；点击发送（或按 `Enter`）即可同时发送待发送图片与文字。
+  - 在 [ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml) 将待发送图片无缝路由至 1v1 `transferManager.sendFiles` 或群聊 `groupManager.sendFiles`。
+
+### 2. 变更追溯与验证
+- 关联文件：[ClipboardBridge.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.h)、[ClipboardBridge.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.cpp)、[PendingImagePreview.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/PendingImagePreview.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)
+- 自动化验证：`LanDropTests::testClipboardImageCopyAndPaste` 通过（全量 11/11 单元测试通过）。
+
+---
+
+## REQ-009：聊天记录中的图片支持复制并粘贴到其他应用
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-01
+- **原始需求**：聊天记录里的图片可以选择复制，拷贝到其他地方。
+
+### 1. 分层设计
+- **Platform 层**：在 [ClipboardBridge.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.cpp) 实现 `copyImageToClipboard(pathOrUrl)`，兼容本地路径、`file://` URL 及 Android `content://` URI，加载为 `QImage` 后写入系统剪贴板。
+- **UI 交互层**：
+  - **聊天图片气泡右键/长按菜单**：在 [MediaCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MediaCard.qml) 与 [MessageRow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MessageRow.qml) 增加右键与长按事件透传，在 [ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml) 弹出包含「复制图片」与「查看大图」的快捷菜单。
+  - **大图灯箱操作栏**：在 [ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml) 底部新增「复制图片」按钮，点击即可一键复制并弹出 Toast 提示。
+
+### 2. 变更追溯与验证
+- 关联文件：[ClipboardBridge.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.cpp)、[MediaCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MediaCard.qml)、[MessageRow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MessageRow.qml)、[ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)
+- 自动化验证：`LanDropTests::testClipboardImageCopyAndPaste` 通过（全量 11/11 单元测试通过）。
