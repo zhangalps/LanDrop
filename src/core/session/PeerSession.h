@@ -48,6 +48,7 @@ public:
     void attachAcceptedSocket(QTcpSocket *socket);
     void disconnectFromPeer();
     void reconnectIfDropped();
+    void clearMaintainConnection() { m_shouldMaintainConnection = false; }
 
     void sendText(const QString &text);
     void enqueueFile(const QUrl &url);

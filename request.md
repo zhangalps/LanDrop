@@ -20,7 +20,8 @@
 - **REQ-007**：创建 Windows 平台引导安装程序脚本，支持用户通过引导安装该应用，把这些文件统一输出到文件夹 — `Verified (已验证)`
 - **REQ-008**：复制的图片可直接粘贴到聊天输入框预览，支持删除或发送 — `Verified (已验证)`
 - **REQ-009**：聊天记录中的图片支持复制并粘贴到其他应用 — `Verified (已验证)`
-- **REQ-010**：参考 Gemini App 新增设置界面（收敛重命名、在线状态与主题切换）、引入渐变色视觉与全局交互动画 — `In Progress (开发中)`
+- **REQ-010**：参考 Gemini App 新增设置界面（收敛重命名、在线状态与主题切换）、引入渐变色视觉与全局交互动画 — `Verified (已验证)`
+- **REQ-011**：Windows 平台增加区域截图与截图后 OCR 识别文字功能 — `Verified (已验证)`
 
 ---
 
@@ -208,6 +209,50 @@ flowchart LR
 
 ---
 
+## REQ-010：Gemini 风格设置界面、渐变色视觉与全局交互动画
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-02
+- **原始需求**：参考 Gemini App 设置，增加设置界面并收纳重命名、在线状态等设置，增加渐变色视觉与弹框/输入法/界面跳转交互动画。
+
+### 1. 分层与界面设计
+- **主题与持久化**：在 [AndroidHelper.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.h) / [cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp) 新增 `themeMode`（`system` / `light` / `dark`）持久化属性；升级 [Theme.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Theme.qml) 引入蓝紫-天蓝-青紫多段渐变色板与柔和深浅色底色层次。
+- **独立设置页与主页减负**：
+  - 新增 [SettingsPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/SettingsPane.qml) 与 [SettingsIdentityCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/SettingsIdentityCard.qml)，收纳「设备重命名」、「允许附近设备发现（上下线开关）」、「局域网地址展示」与「外观主题切换（跟随系统/浅色/深色）」。
+  - 精简 [DeviceListPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/DeviceListPane.qml) 顶部本机卡片，仅保留头像/状态点、设备名、地址摘要与右侧「设置」入口按钮。
+- **全局交互动画**：
+  - **页面跳转**：[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml) 移动端 `StackView` 升级为视差滑动+淡入淡出过渡，桌面端设置页采用右侧滑入+淡入过渡，并支持系统返回键关闭设置页。
+  - **弹框与浮层**：6 个业务弹窗及 [ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml) 统一添加缩放+淡入/淡出 `Transition`。
+  - **输入法与输入栏**：[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml) 监听 `Qt.inputMethod.visible` 与列表高度变化自动滚底；[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml) 与 [DeviceListCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/DeviceListCard.qml) 增加高度平滑过渡、渐变按钮与按压缩放反馈。
+
+### 2. 变更追溯与验证
+- 关联文件：[Theme.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Theme.qml)、[SettingsPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/SettingsPane.qml)、[SettingsIdentityCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/SettingsIdentityCard.qml)、[DeviceListPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/DeviceListPane.qml)、[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[DeviceListCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/DeviceListCard.qml)、[ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml)、[AndroidHelper.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)
+- 编译与测试：`LanDrop` 全量 QML 缓存编译零错误，`LanDropTests.exe` 11/11 全部通过。
+
+---
+
+## REQ-011：Windows 平台区域截图与截图 OCR 识字
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-02
+- **原始需求**：Windows 平台增加截图和截图后 OCR 获取文字功能。
+
+### 1. 分层与实现方案
+- **Platform 层**：新增 [WindowsScreenCapture.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.h) / [WindowsScreenCapture.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.cpp)，并通过 [AndroidHelper.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.h) / [cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp) 暴露给 QML：
+  - `captureDesktopSnapshot()`：抓取当前鼠标所在屏幕全屏快照并记录逻辑尺寸与 DPI 比例。
+  - `cropAndSave()`：按 DPI 比例精确裁剪选区并输出临时 PNG。
+  - `recognizeTextAsync()`：通过 `QProcess` 异步调用 Windows 内置 WinRT `Windows.Media.Ocr.OcrEngine`（自动将位图转为 `Bgra8`，UTF-8 输出识别文本），零外部依赖且不阻塞 UI。
+- **UI 交互层**：
+  - 在 [ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)（同时拆分 [ChatInputActionMenu.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputActionMenu.qml) 保持单文件简洁）左侧新增 Windows 专属「截图 / OCR 识字」按钮。
+  - 新增全屏置顶截图遮罩 [ScreenshotOverlay.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenshotOverlay.qml)（抓屏前自动短暂隐藏主窗口、聚光灯暗色遮罩、实时像素尺寸标注、拖拽框选），框选后支持**「放入输入框」**、**「OCR 识字」**、**「复制图片」**与**「取消」**。
+  - 新增 OCR 结果弹窗 [OcrResultDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/OcrResultDialog.qml)，支持结果编辑、一键**「复制文字」**或**「填入输入框」**。
+
+### 2. 变更追溯与验证
+- 关联文件：[WindowsScreenCapture.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.h)、[WindowsScreenCapture.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.cpp)、[ScreenshotOverlay.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenshotOverlay.qml)、[OcrResultDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/OcrResultDialog.qml)、[ChatInputActionMenu.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputActionMenu.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
+- 自动化验证：`LanDropTests::testWindowsScreenCropAndOcr` 通过（全量 12/12 单元测试通过）。
+
+---
+
 ## REQ-009：聊天记录中的图片支持复制并粘贴到其他应用
 
 - **当前状态**：`Verified (已验证)`
@@ -223,3 +268,47 @@ flowchart LR
 ### 2. 变更追溯与验证
 - 关联文件：[ClipboardBridge.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ClipboardBridge.cpp)、[MediaCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MediaCard.qml)、[MessageRow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/MessageRow.qml)、[ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)
 - 自动化验证：`LanDropTests::testClipboardImageCopyAndPaste` 通过（全量 11/11 单元测试通过）。
+
+---
+
+## REQ-010：Gemini 风格设置界面、渐变色视觉与全局交互动画
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-02
+- **原始需求**：参考 Gemini App 设置，增加设置界面并收纳重命名、在线状态等设置，增加渐变色视觉与弹框/输入法/界面跳转交互动画。
+
+### 1. 分层与界面设计
+- **主题与持久化**：在 [AndroidHelper.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.h) / [cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp) 新增 `themeMode`（`system` / `light` / `dark`）持久化属性；升级 [Theme.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Theme.qml) 引入蓝紫-天蓝-青紫多段渐变色板与柔和深浅色底色层次。
+- **独立设置页与主页减负**：
+  - 新增 [SettingsPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/SettingsPane.qml) 与 [SettingsIdentityCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/SettingsIdentityCard.qml)，收纳「设备重命名」、「允许附近设备发现（上下线开关）」、「局域网地址展示」与「外观主题切换（跟随系统/浅色/深色）」。
+  - 精简 [DeviceListPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/DeviceListPane.qml) 顶部本机卡片，仅保留头像/状态点、设备名、地址摘要与右侧「设置」入口按钮。
+- **全局交互动画**：
+  - **页面跳转**：[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml) 移动端 `StackView` 升级为视差滑动+淡入淡出过渡，桌面端设置页采用右侧滑入+淡入过渡，并支持系统返回键关闭设置页。
+  - **弹框与浮层**：6 个业务弹窗及 [ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml) 统一添加缩放+淡入/淡出 `Transition`。
+  - **输入法与输入栏**：[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml) 监听 `Qt.inputMethod.visible` 与列表高度变化自动滚底；[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml) 与 [DeviceListCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/DeviceListCard.qml) 增加高度平滑过渡、渐变按钮与按压缩放反馈。
+
+### 2. 变更追溯与验证
+- 关联文件：[Theme.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Theme.qml)、[SettingsPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/SettingsPane.qml)、[SettingsIdentityCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/SettingsIdentityCard.qml)、[DeviceListPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/DeviceListPane.qml)、[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[DeviceListCard.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/DeviceListCard.qml)、[ImageLightbox.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ImageLightbox.qml)、[AndroidHelper.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)
+- 编译与测试：`LanDrop` 全量 QML 缓存编译零错误，`LanDropTests.exe` 11/11 全部通过。
+
+---
+
+## REQ-011：Windows 平台区域截图与截图 OCR 识字
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-02
+- **原始需求**：Windows 平台增加截图和截图后 OCR 获取文字功能。
+
+### 1. 分层与实现方案
+- **Platform 层**：新增 [WindowsScreenCapture.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.h) / [WindowsScreenCapture.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.cpp)，并通过 [AndroidHelper.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.h) / [cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/AndroidHelper.cpp) 暴露给 QML：
+  - `captureDesktopSnapshot()`：抓取当前鼠标所在屏幕全屏快照并记录逻辑尺寸与 DPI 比例。
+  - `cropAndSave()`：按 DPI 比例精确裁剪选区并输出临时 PNG。
+  - `recognizeTextAsync()`：通过 `QProcess` 异步调用 Windows 内置 WinRT `Windows.Media.Ocr.OcrEngine`（自动将位图转为 `Bgra8`，UTF-8 输出识别文本），零外部依赖且不阻塞 UI。
+- **UI 交互层**：
+  - 在 [ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)（同时拆分 [ChatInputActionMenu.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputActionMenu.qml) 保持单文件简洁）左侧新增 Windows 专属「截图 / OCR 识字」按钮。
+  - 新增全屏置顶截图遮罩 [ScreenshotOverlay.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenshotOverlay.qml)（抓屏前自动短暂隐藏主窗口、聚光灯暗色遮罩、实时像素尺寸标注、拖拽框选），框选后支持**「放入输入框」**、**「OCR 识字」**、**「复制图片」**与**「取消」**。
+  - 新增 OCR 结果弹窗 [OcrResultDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/OcrResultDialog.qml)，支持结果编辑、一键**「复制文字」**或**「填入输入框」**。
+
+### 2. 变更追溯与验证
+- 关联文件：[WindowsScreenCapture.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.h)、[WindowsScreenCapture.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.cpp)、[ScreenshotOverlay.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenshotOverlay.qml)、[OcrResultDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/OcrResultDialog.qml)、[ChatInputActionMenu.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputActionMenu.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
+- 自动化验证：`LanDropTests::testWindowsScreenCropAndOcr` 通过（全量 12/12 单元测试通过）。

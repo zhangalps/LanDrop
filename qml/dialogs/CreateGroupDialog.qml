@@ -13,6 +13,15 @@ Dialog {
     focus: true
     padding: 22
 
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 170; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 210; easing.type: Easing.OutBack }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 130; easing.type: Easing.InCubic }
+        NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: 130; easing.type: Easing.InCubic }
+    }
+
     onOpened: {
         groupNameField.text = ""
         groupPinField.text = ""
@@ -54,7 +63,7 @@ Dialog {
 
                 Text {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
-                    text: qsTr("群聊名称（如：会议资料群）")
+                    text: qsTr("群聊名称")
                     color: dlg.theme.textMuted; font.pixelSize: 14
                     visible: groupNameField.text.length === 0
                 }
@@ -76,7 +85,7 @@ Dialog {
 
                 Text {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
-                    text: qsTr("加入口令（可选，留空则需群主确认）")
+                    text: qsTr("密码")
                     color: dlg.theme.textMuted; font.pixelSize: 13
                     visible: groupPinField.text.length === 0
                 }

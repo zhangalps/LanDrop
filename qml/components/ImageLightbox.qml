@@ -15,11 +15,21 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape
 
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
+        NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: 140; easing.type: Easing.InCubic }
+    }
+
     property string imageUrl: ""
     property string localPath: ""
     property string imageName: ""
 
     signal toastRequested(string message)
+    signal ocrRequested(string pathOrUrl)
 
     function openImage(url, path, name) {
         imageUrl = url
@@ -152,6 +162,23 @@ Popup {
 
                     Button {
                         visible: platformHelper.isWindows
+                        text: qsTr("文字识别")
+                        Layout.preferredHeight: 38
+                        leftPadding: 18; rightPadding: 18
+                        onClicked: {
+                            var src = lightbox.localPath.length > 0 ? lightbox.localPath : lightbox.imageUrl
+                            lightbox.close()
+                            lightbox.ocrRequested(src)
+                        }
+                        background: Rectangle { radius: 19; color: parent.hovered ? "#44FFFFFF" : "#24FFFFFF" }
+                        contentItem: Text {
+                            text: parent.text; color: "#FFFFFF"; font.pixelSize: 13
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Button {
+                        visible: platformHelper.isWindows && lightbox.localPath.length > 0
                         text: qsTr("打开文件夹")
                         Layout.preferredHeight: 38
                         leftPadding: 18; rightPadding: 18

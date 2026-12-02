@@ -14,6 +14,7 @@
 #include <QNetworkAddressEntry>
 #include <QNetworkInterface>
 #include <QProcess>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QUuid>
@@ -68,7 +69,10 @@ QString tryWritableLanDropDir(const QString &base)
 
 AndroidHelper::AndroidHelper(QObject *parent)
     : QObject(parent)
+    , m_screenCapture(this)
 {
+    connect(&m_screenCapture, &WindowsScreenCapture::ocrCompleted,
+            this, &AndroidHelper::ocrCompleted);
 }
 
 AndroidHelper::~AndroidHelper()
@@ -238,6 +242,29 @@ bool AndroidHelper::isAndroid()
 #endif
 }
 
+QString AndroidHelper::themeMode()
+{
+    QSettings settings;
+    const QString saved = settings.value(QStringLiteral("ui/themeMode"), QStringLiteral("system")).toString();
+    if (saved == QLatin1String("light") || saved == QLatin1String("dark")) {
+        return saved;
+    }
+    return QStringLiteral("system");
+}
+
+void AndroidHelper::setThemeMode(const QString &mode)
+{
+    const QString normalized = (mode == QLatin1String("light") || mode == QLatin1String("dark"))
+        ? mode
+        : QStringLiteral("system");
+    if (themeMode() == normalized) {
+        return;
+    }
+    QSettings settings;
+    settings.setValue(QStringLiteral("ui/themeMode"), normalized);
+    emit themeModeChanged();
+}
+
 void AndroidHelper::pickFiles()
 {
     AndroidIntentBridge::launchFilePicker([this](const QList<QUrl> &picked) {
@@ -302,6 +329,31 @@ QString AndroidHelper::saveToPublicStorage(const QString &localPath,
                                            const QString &mediaKind)
 {
     return exportToPublicStorage(localPath, fileName, mediaKind);
+}
+
+void AndroidHelper::setWindowTransitionsDisabled(QWindow *window, bool disabled)
+{
+    WindowsScreenCapture::setWindowTransitionsDisabled(window, disabled);
+}
+
+QVariantMap AndroidHelper::captureScreenSnapshot()
+{
+    return m_screenCapture.captureDesktopSnapshot();
+}
+
+QUrl AndroidHelper::cropScreenshot(const QString &sourcePath,
+                                   qreal x,
+                                   qreal y,
+                                   qreal width,
+                                   qreal height,
+                                   qreal dpr) const
+{
+    return m_screenCapture.cropAndSave(sourcePath, x, y, width, height, dpr);
+}
+
+void AndroidHelper::recognizeImageText(const QString &imagePath)
+{
+    m_screenCapture.recognizeTextAsync(imagePath);
 }
 
 } // namespace landrop

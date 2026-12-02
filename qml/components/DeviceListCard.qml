@@ -19,11 +19,13 @@ Rectangle {
 
     implicitHeight: isGroup ? 68 : 70
     radius: 16
-    color: isSelected ? theme.accentSoft : theme.surfaceBg
+    color: isSelected ? theme.accentSoft : (cardMouse.containsMouse ? theme.surfaceElevated : theme.surfaceBg)
     border.width: 1
-    border.color: isSelected ? theme.accent : theme.divider
+    border.color: isSelected ? theme.accent : (cardMouse.containsMouse ? theme.bubbleBorder : theme.divider)
+    scale: cardMouse.pressed ? 0.985 : 1.0
 
     Behavior on color { ColorAnimation { duration: 140 } }
+    Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
     RowLayout {
         anchors.fill: parent
@@ -96,6 +98,7 @@ Rectangle {
     }
 
     MouseArea {
+        id: cardMouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor

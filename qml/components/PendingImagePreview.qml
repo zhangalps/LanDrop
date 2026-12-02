@@ -7,6 +7,7 @@ Item {
     required property QtObject theme
     property var imageUrls: []
 
+    signal previewRequested(url imageUrl)
     signal removeAtRequested(int index)
     signal clearAllRequested()
 
@@ -40,9 +41,11 @@ Item {
                     anchors.rightMargin: 4
                     radius: 10
                     color: previewStrip.theme.inputBg
-                    border.width: 1
-                    border.color: previewStrip.theme.divider
+                    border.width: thumbMouse.containsMouse ? 1.5 : 1
+                    border.color: thumbMouse.containsMouse ? previewStrip.theme.accent : previewStrip.theme.divider
                     clip: true
+                    scale: thumbMouse.pressed ? 0.95 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
 
                     Image {
                         anchors.fill: parent
@@ -52,6 +55,14 @@ Item {
                         cache: false
                         sourceSize.width: 160
                         sourceSize.height: 160
+                    }
+
+                    MouseArea {
+                        id: thumbMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: previewStrip.previewRequested(modelData)
                     }
                 }
 

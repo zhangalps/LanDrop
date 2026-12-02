@@ -9,6 +9,11 @@ Rectangle {
     property bool showBackButton: false
 
     signal backRequested()
+    signal screenshotRequested()
+    signal ocrRequested(string pathOrUrl)
+
+    function appendPastedImage(url) { chatInputBar.appendPendingImageUrl(url) }
+    function insertInputText(txt) { chatInputBar.insertInputText(txt) }
 
     readonly property bool isGroupChat: groupManager.activeGroupId.length > 0
     readonly property bool hasActivePeer: isGroupChat || transferManager.activePeerId.length > 0
@@ -17,7 +22,10 @@ Rectangle {
                                         : (transferManager.activePeerState === 3)
     readonly property bool isPendingOutgoing: !isGroupChat && transferManager.activePeerState === 1
 
-    color: theme.chatBg
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: theme.chatBg }
+        GradientStop { position: 1.0; color: theme.chatBgEnd }
+    }
 
     FileDialog {
         id: filePicker
@@ -34,12 +42,45 @@ Rectangle {
         anchors.fill: parent
         visible: !chatPane.hasActivePeer
 
-        Text {
+        Column {
             anchors.centerIn: parent
-            text: "LanDrop"
-            color: chatPane.theme.divider
-            font.pixelSize: 24
-            font.weight: Font.Medium
+            spacing: 12
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 68
+                height: 68
+                radius: 22
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: chatPane.theme.accent }
+                    GradientStop { position: 0.55; color: chatPane.theme.accentMid }
+                    GradientStop { position: 1.0; color: chatPane.theme.accentEnd }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "L"
+                    color: "#FFFFFF"
+                    font.pixelSize: 30
+                    font.weight: Font.Bold
+                }
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "LanDrop"
+                color: chatPane.theme.textPrimary
+                font.pixelSize: 22
+                font.weight: Font.DemiBold
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("选择左侧设备或群聊开始传输")
+                color: chatPane.theme.textMuted
+                font.pixelSize: 13
+            }
         }
     }
 
@@ -75,8 +116,11 @@ Rectangle {
                 if (chatPane.isGroupChat) {
                     groupManager.leaveOrDisbandActiveGroup()
                     if (chatPane.showBackButton) chatPane.backRequested()
-                } else {
+                } else if (chatPane.isConnected || chatPane.isPendingOutgoing) {
                     transferManager.disconnectPeer(transferManager.activePeerId)
+                } else {
+                    transferManager.clearActivePeer()
+                    if (chatPane.showBackButton) chatPane.backRequested()
                 }
             }
         }
@@ -94,6 +138,21 @@ Rectangle {
             onCountChanged: Qt.callLater(function() {
                 if (messageList.count > 0) messageList.positionViewAtEnd()
             })
+
+            onHeightChanged: {
+                if (Qt.inputMethod.visible && messageList.count > 0) {
+                    Qt.callLater(function() { messageList.positionViewAtEnd() })
+                }
+            }
+
+            Connections {
+                target: Qt.inputMethod
+                function onVisibleChanged() {
+                    if (Qt.inputMethod.visible && messageList.count > 0) {
+                        Qt.callLater(function() { messageList.positionViewAtEnd() })
+                    }
+                }
+            }
 
             delegate: MessageRow {
                 width: messageList.width - messageList.leftMargin - messageList.rightMargin
@@ -124,12 +183,20 @@ Rectangle {
         }
 
         ChatInputBar {
+            id: chatInputBar
             Layout.fillWidth: true
             theme: chatPane.theme
             connected: chatPane.isConnected
             onAttachClicked: {
                 if (platformHelper.isAndroid) platformHelper.pickFiles()
                 else filePicker.open()
+            }
+            onScreenshotRequested: chatPane.screenshotRequested()
+            onPreviewImageRequested: function(u) {
+                var str = u.toString()
+                var parts = str.split("/")
+                var name = parts.length > 0 ? parts[parts.length - 1] : qsTr("待发送图片")
+                imageViewer.openImage(str, "", name)
             }
             onSendTextRequested: function(text) {
                 if (chatPane.isGroupChat) groupManager.sendText(text)
@@ -251,7 +318,18 @@ Rectangle {
     }
 
     GroupMembersDialog { id: membersDialog; theme: chatPane.theme }
-    ImageLightbox { id: imageViewer; theme: chatPane.theme; onToastRequested: function(msg) { chatToast.show(msg) } }
+    ImageLightbox {
+        id: imageViewer
+        theme: chatPane.theme
+        onToastRequested: function(msg) { chatToast.show(msg) }
+        onOcrRequested: function(src) { chatPane.ocrRequested(src) }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Paste]
+        enabled: chatPane.hasActivePeer && chatPane.isConnected && !chatInputBar.inputFocused && !imageViewer.visible
+        onActivated: chatInputBar.tryPasteImage()
+    }
 
     Rectangle {
         id: chatToast

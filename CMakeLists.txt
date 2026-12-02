@@ -54,6 +54,8 @@ set(LANDROP_CORE_SOURCES
     src/platform/AndroidIntentBridge.cpp
     src/platform/ClipboardBridge.h
     src/platform/ClipboardBridge.cpp
+    src/platform/WindowsScreenCapture.h
+    src/platform/WindowsScreenCapture.cpp
     src/platform/AndroidHelper.h
     src/platform/AndroidHelper.cpp
 )
@@ -98,6 +100,7 @@ set(LANDROP_QML_FILES
     qml/Main.qml
     qml/DeviceListPane.qml
     qml/ChatPane.qml
+    qml/SettingsPane.qml
     qml/components/AvatarBadge.qml
     qml/components/DeviceListCard.qml
     qml/components/ChatHeaderBar.qml
@@ -105,6 +108,9 @@ set(LANDROP_QML_FILES
     qml/components/FileCard.qml
     qml/components/MessageRow.qml
     qml/components/PendingImagePreview.qml
+    qml/components/SettingsIdentityCard.qml
+    qml/components/ScreenshotOverlay.qml
+    qml/components/ChatInputActionMenu.qml
     qml/components/ChatInputBar.qml
     qml/components/ImageLightbox.qml
     qml/dialogs/ConfirmDialog.qml
@@ -113,6 +119,7 @@ set(LANDROP_QML_FILES
     qml/dialogs/JoinPinDialog.qml
     qml/dialogs/DirectConnectDialog.qml
     qml/dialogs/GroupMembersDialog.qml
+    qml/dialogs/OcrResultDialog.qml
 )
 
 foreach(qml_file IN LISTS LANDROP_QML_FILES)

@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickImageProvider>
 #include <QQuickStyle>
 #include <QSettings>
 #include <QTimer>
@@ -95,6 +96,19 @@ int main(int argc, char *argv[])
     discovery.start(landrop::kDiscoveryPort);
 
     QQmlApplicationEngine engine;
+    class SnapshotImageProvider final : public QQuickImageProvider {
+    public:
+        explicit SnapshotImageProvider(const landrop::AndroidHelper *helper)
+            : QQuickImageProvider(QQuickImageProvider::Image), m_helper(helper) {}
+        QImage requestImage(const QString &, QSize *size, const QSize &) override {
+            const QImage &img = m_helper->lastSnapshotImage();
+            if (size) *size = img.size();
+            return img;
+        }
+    private:
+        const landrop::AndroidHelper *m_helper;
+    };
+    engine.addImageProvider(QStringLiteral("snapshot"), new SnapshotImageProvider(&platformHelper));
     engine.rootContext()->setContextProperty(QStringLiteral("deviceDiscovery"), &discovery);
     engine.rootContext()->setContextProperty(QStringLiteral("transferManager"), &transferManager);
     engine.rootContext()->setContextProperty(QStringLiteral("groupManager"), &groupManager);

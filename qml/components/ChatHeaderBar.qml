@@ -124,14 +124,21 @@ Rectangle {
         }
 
         Button {
-            visible: headerBar.isGroupChat || headerBar.isConnected || headerBar.isPendingOutgoing
+            visible: true
             text: headerBar.isGroupChat
                   ? (headerBar.isGroupHost ? qsTr("解散") : qsTr("退出"))
-                  : qsTr("断开")
+                  : ((headerBar.isConnected || headerBar.isPendingOutgoing) ? qsTr("断开") : qsTr("关闭"))
             Layout.preferredHeight: 32
             leftPadding: 10
             rightPadding: 10
+            hoverEnabled: true
             onClicked: headerBar.leaveOrDisconnectClicked()
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                cursorShape: Qt.PointingHandCursor
+            }
 
             background: Rectangle {
                 radius: 10
@@ -139,7 +146,9 @@ Rectangle {
             }
             contentItem: Text {
                 text: parent.text
-                color: headerBar.theme.textMuted
+                color: (headerBar.isConnected || headerBar.isPendingOutgoing || headerBar.isGroupChat)
+                       ? headerBar.theme.textMuted
+                       : headerBar.theme.textBody
                 font.pixelSize: 13
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter

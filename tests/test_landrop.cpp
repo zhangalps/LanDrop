@@ -4,11 +4,14 @@
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
 #include "platform/ClipboardBridge.h"
+#include "platform/WindowsScreenCapture.h"
 
 #include <QColor>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFont>
 #include <QImage>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -374,6 +377,45 @@ private slots:
 
         ClipboardBridge::copyText(QStringLiteral("plain text only"));
         QVERIFY(!ClipboardBridge::hasClipboardImage());
+    }
+
+    void testWindowsScreenCropAndOcr()
+    {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+
+        const QString srcImgPath = tmpDir.filePath(QStringLiteral("ocr_sample.png"));
+        QImage img(420, 120, QImage::Format_ARGB32);
+        img.fill(Qt::white);
+        {
+            QPainter painter(&img);
+            painter.setPen(Qt::black);
+            painter.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 24));
+            painter.drawText(img.rect(), Qt::AlignCenter, QStringLiteral("LanDrop 2026"));
+        }
+        QVERIFY(img.save(srcImgPath, "PNG"));
+
+        WindowsScreenCapture capture;
+        const QUrl croppedUrl = capture.cropAndSave(srcImgPath, 10, 10, 400, 100, 1.0);
+        QVERIFY(croppedUrl.isValid());
+        QVERIFY(croppedUrl.isLocalFile());
+
+        const QImage croppedImg(croppedUrl.toLocalFile());
+        QVERIFY(!croppedImg.isNull());
+        QCOMPARE(croppedImg.size(), QSize(400, 100));
+
+#ifdef Q_OS_WIN
+        QSignalSpy ocrSpy(&capture, &WindowsScreenCapture::ocrCompleted);
+        capture.recognizeTextAsync(croppedUrl.toLocalFile());
+        QTRY_VERIFY_WITH_TIMEOUT(ocrSpy.count() == 1, 10000);
+
+        const QList<QVariant> args = ocrSpy.takeFirst();
+        QVERIFY2(args.at(0).toBool(), qPrintable(args.at(2).toString()));
+        const QString recognized = args.at(1).toString();
+        QVERIFY2(recognized.contains(QStringLiteral("LanDrop"), Qt::CaseInsensitive)
+                     || recognized.contains(QStringLiteral("2026")),
+                 qPrintable(QStringLiteral("Unexpected OCR output: ") + recognized));
+#endif
     }
 };
 

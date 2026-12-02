@@ -11,8 +11,13 @@ ApplicationWindow {
     visible: true
     title: "LanDrop"
 
-    readonly property bool isDark: Application.styleHints.colorScheme === Qt.Dark
+    readonly property bool isDark: platformHelper.themeMode === "dark"
+                                   ? true
+                                   : (platformHelper.themeMode === "light"
+                                      ? false
+                                      : (Application.styleHints.colorScheme === Qt.Dark))
     readonly property bool isWide: width >= 760
+    property bool desktopSettingsOpen: false
 
     Theme {
         id: appTheme
@@ -23,6 +28,10 @@ ApplicationWindow {
 
     function handleMobileBack() {
         if (incomingDialog.visible || incomingGroupJoinDialog.visible) {
+            return true
+        }
+        if (root.isWide && root.desktopSettingsOpen) {
+            root.desktopSettingsOpen = false
             return true
         }
         if (!root.isWide && mobileStack.depth > 1) {
@@ -81,6 +90,26 @@ ApplicationWindow {
                 else transferManager.sendFiles(urls)
             }
         }
+        function onOcrCompleted(success, text, error) {
+            ocrResultDialog.showResult(success, text, error)
+        }
+    }
+
+    function activeChatPaneItem() {
+        return root.isWide ? desktopChatPane : mobileStack.currentItem
+    }
+
+    function startWindowsScreenshot() {
+        platformHelper.setWindowTransitionsDisabled(root, true)
+        root.visible = false
+        screenshotDelayTimer.restart()
+    }
+
+    function restoreWindowAfterScreenshot() {
+        root.visible = true
+        platformHelper.setWindowTransitionsDisabled(root, false)
+        root.raise()
+        root.requestActivate()
     }
 
     // Desktop Wide Two-Pane Layout
@@ -93,6 +122,7 @@ ApplicationWindow {
             Layout.preferredWidth: 280
             Layout.fillHeight: true
             theme: appTheme
+            onSettingsRequested: root.desktopSettingsOpen = true
         }
 
         Rectangle {
@@ -101,11 +131,33 @@ ApplicationWindow {
             color: appTheme.divider
         }
 
-        ChatPane {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            theme: appTheme
-            showBackButton: false
+
+            ChatPane {
+                id: desktopChatPane
+                anchors.fill: parent
+                theme: appTheme
+                showBackButton: false
+                onScreenshotRequested: root.startWindowsScreenshot()
+                onOcrRequested: function(src) {
+                    ocrResultDialog.openLoading()
+                    platformHelper.recognizeImageText(src)
+                }
+            }
+
+            SettingsPane {
+                id: desktopSettingsPane
+                anchors.fill: parent
+                theme: appTheme
+                visible: opacity > 0.01
+                opacity: root.desktopSettingsOpen ? 1.0 : 0.0
+                x: root.desktopSettingsOpen ? 0 : 28
+                Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                onBackRequested: root.desktopSettingsOpen = false
+            }
         }
     }
 
@@ -124,21 +176,42 @@ ApplicationWindow {
 
         initialItem: DeviceListPane {
             theme: appTheme
+            onSettingsRequested: mobileStack.push(mobileSettingsComponent)
         }
 
         pushEnter: Transition {
-            PropertyAnimation { property: "x"; from: mobileStack.width * 0.25; to: 0; duration: 200; easing.type: Easing.OutCubic }
-            PropertyAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180 }
+            ParallelAnimation {
+                PropertyAnimation { property: "x"; from: mobileStack.width * 0.28; to: 0; duration: 230; easing.type: Easing.OutCubic }
+                PropertyAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 190; easing.type: Easing.OutQuad }
+            }
         }
         pushExit: Transition {
-            PropertyAnimation { property: "opacity"; from: 1.0; to: 0.85; duration: 180 }
+            ParallelAnimation {
+                PropertyAnimation { property: "x"; from: 0; to: -mobileStack.width * 0.10; duration: 220; easing.type: Easing.OutCubic }
+                PropertyAnimation { property: "opacity"; from: 1.0; to: 0.72; duration: 200 }
+            }
         }
         popEnter: Transition {
-            PropertyAnimation { property: "opacity"; from: 0.85; to: 1.0; duration: 180 }
+            ParallelAnimation {
+                PropertyAnimation { property: "x"; from: -mobileStack.width * 0.10; to: 0; duration: 220; easing.type: Easing.OutCubic }
+                PropertyAnimation { property: "opacity"; from: 0.72; to: 1.0; duration: 200 }
+            }
         }
         popExit: Transition {
-            PropertyAnimation { property: "x"; from: 0; to: mobileStack.width * 0.25; duration: 180; easing.type: Easing.InCubic }
-            PropertyAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 160 }
+            ParallelAnimation {
+                PropertyAnimation { property: "x"; from: 0; to: mobileStack.width * 0.30; duration: 210; easing.type: Easing.OutCubic }
+                PropertyAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 170 }
+            }
+        }
+    }
+
+    Component {
+        id: mobileSettingsComponent
+        SettingsPane {
+            theme: appTheme
+            onBackRequested: {
+                if (mobileStack.depth > 1) mobileStack.pop()
+            }
         }
     }
 
@@ -147,6 +220,11 @@ ApplicationWindow {
         ChatPane {
             theme: appTheme
             showBackButton: true
+            onScreenshotRequested: root.startWindowsScreenshot()
+            onOcrRequested: function(src) {
+                ocrResultDialog.openLoading()
+                platformHelper.recognizeImageText(src)
+            }
             onBackRequested: {
                 if (mobileStack.depth > 1) mobileStack.pop()
                 transferManager.clearActivePeer()
@@ -216,5 +294,45 @@ ApplicationWindow {
             interval: 2200
             onTriggered: toastBanner.opacity = 0
         }
+    }
+
+    Timer {
+        id: screenshotDelayTimer
+        interval: 55
+        repeat: false
+        onTriggered: {
+            var snap = platformHelper.captureScreenSnapshot()
+            screenshotOverlay.beginCapture(snap)
+        }
+    }
+
+    ScreenshotOverlay {
+        id: screenshotOverlay
+        theme: appTheme
+        onImageCaptured: function(url) {
+            root.restoreWindowAfterScreenshot()
+            var pane = root.activeChatPaneItem()
+            if (pane && pane.appendPastedImage) pane.appendPastedImage(url)
+        }
+        onOcrRequested: function(url) {
+            root.restoreWindowAfterScreenshot()
+            ocrResultDialog.openLoading()
+            platformHelper.recognizeImageText(url.toString())
+        }
+        onCopiedToClipboard: {
+            root.restoreWindowAfterScreenshot()
+            toastBanner.show(qsTr("已复制截图到剪贴板"))
+        }
+        onCancelled: root.restoreWindowAfterScreenshot()
+    }
+
+    OcrResultDialog {
+        id: ocrResultDialog
+        theme: appTheme
+        onInsertTextRequested: function(txt) {
+            var pane = root.activeChatPaneItem()
+            if (pane && pane.insertInputText) pane.insertInputText(txt)
+        }
+        onToastRequested: function(msg) { toastBanner.show(msg) }
     }
 }

@@ -160,6 +160,9 @@ void TransferManager::selectPeer(const QString &peerId)
 void TransferManager::clearActivePeer()
 {
     if (!m_activePeerId.isEmpty()) {
+        if (PeerSession *s = sessionForPeer(m_activePeerId); s && s->state() == SessionState::Disconnected) {
+            s->clearMaintainConnection();
+        }
         m_activePeerId.clear();
         emit activePeerChanged();
         emit activePeerStateChanged();
@@ -216,7 +219,12 @@ void TransferManager::onNewTcpConnection()
             const QString platform = obj.value(QStringLiteral("platform")).toString(QStringLiteral("desktop"));
             if (peerId.isEmpty() || peerId == m_localDeviceId) { socket->abort(); socket->deleteLater(); return; }
 
-            if (PeerSession *existing = sessionForPeer(peerId); existing && existing->shouldMaintainConnection()) {
+            PeerSession *existing = sessionForPeer(peerId);
+            const bool canAutoAccept = existing && (
+                existing->state() == SessionState::Connected
+                || existing->state() == SessionState::PendingOutgoing
+                || (existing->shouldMaintainConnection() && peerId == m_activePeerId));
+            if (canAutoAccept) {
                 socket->disconnect(this);
                 codec->deleteLater();
                 QJsonObject ack{{QStringLiteral("accepted"), true}, {QStringLiteral("deviceId"), m_localDeviceId},

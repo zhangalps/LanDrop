@@ -1,11 +1,13 @@
 #pragma once
 
 #include "platform/AndroidNetworkBridge.h"
+#include "platform/WindowsScreenCapture.h"
 
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QUrl>
+#include <QVariantMap>
 
 namespace landrop {
 
@@ -48,7 +50,7 @@ public:
     static bool isWindows();
     static bool isAndroid();
     static QString themeMode();
-    void setThemeMode(const QString &mode);
+    Q_INVOKABLE void setThemeMode(const QString &mode);
 
     Q_INVOKABLE void pickFiles();
     Q_INVOKABLE static void copyToClipboard(const QString &text);
@@ -61,13 +63,25 @@ public:
     Q_INVOKABLE static QString saveToPublicStorage(const QString &localPath,
                                                    const QString &fileName,
                                                    const QString &mediaKind);
+    Q_INVOKABLE static void setWindowTransitionsDisabled(QWindow *window, bool disabled);
+    Q_INVOKABLE QVariantMap captureScreenSnapshot();
+    const QImage &lastSnapshotImage() const { return m_screenCapture.lastSnapshotImage(); }
+    Q_INVOKABLE QUrl cropScreenshot(const QString &sourcePath,
+                                    qreal x,
+                                    qreal y,
+                                    qreal width,
+                                    qreal height,
+                                    qreal dpr) const;
+    Q_INVOKABLE void recognizeImageText(const QString &imagePath);
 
 signals:
     void filesPicked(const QList<QUrl> &urls);
     void themeModeChanged();
+    void ocrCompleted(bool success, const QString &text, const QString &error);
 
 private:
     AndroidNetworkBridge m_networkBridge;
+    WindowsScreenCapture m_screenCapture;
 };
 
 } // namespace landrop

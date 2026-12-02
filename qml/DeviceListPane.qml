@@ -6,132 +6,134 @@ Rectangle {
     id: pane
     required property QtObject theme
 
-    color: theme.pageBg
+    signal settingsRequested()
+
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: theme.pageBg }
+        GradientStop { position: 1.0; color: theme.pageBgEnd }
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Local Device Header
+        // Clean Local Device Header (Rename & Online toggle moved to SettingsPane)
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 78
 
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 8
-                radius: 16
-                color: headerMouse.containsMouse ? pane.theme.surfaceBg : "transparent"
-                Behavior on color { ColorAnimation { duration: 120 } }
+                anchors.margins: 10
+                radius: 18
+                border.width: 1
+                border.color: pane.theme.bubbleBorder
+
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: pane.theme.heroGradStart }
+                    GradientStop { position: 0.55; color: pane.theme.heroGradMid }
+                    GradientStop { position: 1.0; color: pane.theme.heroGradEnd }
+                }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10; anchors.rightMargin: 10
+                    anchors.leftMargin: 12; anchors.rightMargin: 10
                     spacing: 12
 
                     AvatarBadge {
                         theme: pane.theme
-                        size: 42
+                        size: 40
                         seed: deviceDiscovery.localDeviceId
                         labelText: deviceDiscovery.localDeviceName
                         showStatusDot: true
                         statusColor: deviceDiscovery.online ? pane.theme.onlineDot : pane.theme.textMuted
-                        dotBorderColor: pane.theme.pageBg
+                        dotBorderColor: pane.theme.surfaceBg
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 3
+                        spacing: 2
 
-                        RowLayout {
+                        Text {
                             Layout.fillWidth: true
-                            spacing: 6
-                            Text {
-                                Layout.fillWidth: true
-                                text: deviceDiscovery.localDeviceName
-                                color: pane.theme.textPrimary
-                                font.pixelSize: 15; font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                            Text { text: qsTr("改名"); color: pane.theme.accent; font.pixelSize: 12 }
+                            text: deviceDiscovery.localDeviceName
+                            color: pane.theme.textPrimary
+                            font.pixelSize: 15; font.weight: Font.DemiBold
+                            elide: Text.ElideRight
                         }
 
-                        RowLayout {
+                        Text {
                             Layout.fillWidth: true
-                            spacing: 6
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: {
-                                    if (!deviceDiscovery.discoverable) return qsTr("已下线 · 对附近设备不可见")
-                                    if (deviceDiscovery.localIpAddress.length === 0) return qsTr("未获取局域网 IP")
-                                    return transferManager.serverPort === 45455
-                                           ? deviceDiscovery.localIpAddress
-                                           : (deviceDiscovery.localIpAddress + ":" + transferManager.serverPort)
-                                }
-                                color: pane.theme.textMuted; font.pixelSize: 12
-                                elide: Text.ElideRight
+                            text: {
+                                if (!deviceDiscovery.discoverable) return qsTr("已下线 · 不可见")
+                                if (deviceDiscovery.localIpAddress.length === 0) return qsTr("未获取局域网 IP")
+                                return transferManager.serverPort === 45455
+                                       ? deviceDiscovery.localIpAddress
+                                       : (deviceDiscovery.localIpAddress + ":" + transferManager.serverPort)
                             }
+                            color: pane.theme.textMuted; font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
 
-                            RowLayout {
-                                spacing: 6
+                    Button {
+                        id: settingsBtn
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
+                        hoverEnabled: true
+                        onClicked: pane.settingsRequested()
+                        scale: pressed ? 0.92 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
 
-                                Text {
-                                    text: deviceDiscovery.discoverable ? qsTr("在线") : qsTr("已下线")
-                                    color: deviceDiscovery.discoverable ? pane.theme.onlineDot : pane.theme.textMuted
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.NoButton
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        background: Rectangle {
+                            radius: 18
+                            color: settingsBtn.hovered ? pane.theme.surfaceBg : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
+
+                        contentItem: Canvas {
+                            id: gearCanvas
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                var cx = width * 0.5
+                                var cy = height * 0.5
+                                ctx.strokeStyle = settingsBtn.hovered ? pane.theme.accent : pane.theme.textBody
+                                ctx.lineWidth = 1.7
+                                ctx.lineCap = "round"
+                                // Outer gear teeth
+                                for (var i = 0; i < 8; ++i) {
+                                    var a = i * Math.PI / 4.0
+                                    ctx.beginPath()
+                                    ctx.moveTo(cx + Math.cos(a) * 6.2, cy + Math.sin(a) * 6.2)
+                                    ctx.lineTo(cx + Math.cos(a) * 8.4, cy + Math.sin(a) * 8.4)
+                                    ctx.stroke()
                                 }
-
-                                Switch {
-                                    id: onlineSwitch
-                                    checked: deviceDiscovery.discoverable
-                                    padding: 0
-                                    implicitWidth: 36
-                                    implicitHeight: 20
-                                    hoverEnabled: true
-                                    onToggled: deviceDiscovery.setDiscoverable(checked)
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.NoButton
-                                        cursorShape: Qt.PointingHandCursor
-                                    }
-
-                                    indicator: Rectangle {
-                                        implicitWidth: 36
-                                        implicitHeight: 20
-                                        radius: 10
-                                        color: onlineSwitch.checked
-                                               ? (onlineSwitch.hovered ? "#059669" : pane.theme.onlineDot)
-                                               : (onlineSwitch.hovered ? pane.theme.textMuted : pane.theme.divider)
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-
-                                        Rectangle {
-                                            x: onlineSwitch.checked ? parent.width - width - 2 : 2
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 16
-                                            height: 16
-                                            radius: 8
-                                            color: "#FFFFFF"
-                                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                                        }
-                                    }
-
-                                    contentItem: Item {}
-                                }
+                                // Inner ring
+                                ctx.beginPath()
+                                ctx.arc(cx, cy, 5.2, 0, Math.PI * 2)
+                                ctx.stroke()
+                                ctx.beginPath()
+                                ctx.arc(cx, cy, 2.0, 0, Math.PI * 2)
+                                ctx.stroke()
+                            }
+                            Connections {
+                                target: pane.theme
+                                function onTextBodyChanged() { gearCanvas.requestPaint() }
+                            }
+                            Connections {
+                                target: settingsBtn
+                                function onHoveredChanged() { gearCanvas.requestPaint() }
                             }
                         }
                     }
-                }
-
-                MouseArea {
-                    id: headerMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    z: -1
-                    onClicked: renameDialog.open()
                 }
             }
         }
@@ -253,7 +255,6 @@ Rectangle {
         }
     }
 
-    RenameDialog { id: renameDialog; theme: pane.theme }
     CreateGroupDialog { id: createGroupDialog; theme: pane.theme }
     JoinPinDialog { id: joinPinDialog; theme: pane.theme }
     DirectConnectDialog { id: directConnectDialog; theme: pane.theme }
