@@ -16,32 +16,36 @@ namespace LanDropSetup
 
     internal static class InstallEngine
     {
-        public const string AppName = "LanDrop";
+        public const string AppName = "Lanora";
         public const string AppVersion = "1.0.0";
-        public const string Publisher = "LanDrop";
+        public const string Publisher = "Lanora";
         private const string PayloadResourceName = "LanDrop.Payload.zip";
-        private const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LanDrop";
+        private const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lanora";
+        private const string LegacyUninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LanDrop";
 
         public static string DefaultInstallDir()
         {
-            try
+            foreach (string regPath in new[] { UninstallRegPath, LegacyUninstallRegPath })
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(UninstallRegPath))
+                try
                 {
-                    if (key != null)
+                    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(regPath))
                     {
-                        string prev = key.GetValue("InstallLocation") as string;
-                        if (!string.IsNullOrWhiteSpace(prev))
+                        if (key != null)
                         {
-                            prev = prev.Trim();
-                            if (Directory.Exists(prev))
-                                return prev;
+                            string prev = key.GetValue("InstallLocation") as string;
+                            if (!string.IsNullOrWhiteSpace(prev))
+                            {
+                                prev = prev.Trim();
+                                if (Directory.Exists(prev))
+                                    return prev;
+                            }
                         }
                     }
                 }
-            }
-            catch
-            {
+                catch
+                {
+                }
             }
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -62,9 +66,9 @@ namespace LanDropSetup
 
             ExtractPayload(targetDir, onProgress);
 
-            string exePath = Path.Combine(targetDir, "LanDrop.exe");
+            string exePath = Path.Combine(targetDir, "Lanora.exe");
             if (!File.Exists(exePath))
-                throw new FileNotFoundException("安装包中缺少 LanDrop.exe 主程序。", exePath);
+                throw new FileNotFoundException("安装包中缺少 Lanora.exe 主程序。", exePath);
 
             Report(onProgress, 92, "正在生成卸载程序与注册信息...");
             string uninstallerPath = WriteUninstallerScript(targetDir);
@@ -141,11 +145,11 @@ namespace LanDropSetup
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("@echo off");
             sb.AppendLine("chcp 65001 >nul");
-            sb.AppendLine("taskkill /f /im LanDrop.exe >nul 2>&1");
-            sb.AppendLine("del /f /q \"%USERPROFILE%\\Desktop\\LanDrop.lnk\" >nul 2>&1");
-            sb.AppendLine("rmdir /s /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\LanDrop\" >nul 2>&1");
+            sb.AppendLine("taskkill /f /im Lanora.exe >nul 2>&1");
+            sb.AppendLine("del /f /q \"%USERPROFILE%\\Desktop\\Lanora.lnk\" >nul 2>&1");
+            sb.AppendLine("rmdir /s /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Lanora\" >nul 2>&1");
             sb.AppendLine("reg delete \"HKCU\\" + UninstallRegPath + "\" /f >nul 2>&1");
-            sb.AppendLine("echo LanDrop 已卸载。");
+            sb.AppendLine("echo Lanora 已卸载。");
             sb.AppendLine("start \"\" /b cmd /c \"ping 127.0.0.1 -n 2 >nul & rmdir /s /q \"\"%~dp0\"\"\"");
             File.WriteAllText(scriptPath, sb.ToString(), new UTF8Encoding(false));
             return scriptPath;

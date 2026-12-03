@@ -1,8 +1,8 @@
-﻿; LanDrop Windows Installer Script (Inno Setup 6)
-#define MyAppName "LanDrop"
+; Lanora Windows Installer Script (Inno Setup 6)
+#define MyAppName "Lanora"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "LanDrop"
-#define MyAppExeName "LanDrop.exe"
+#define MyAppPublisher "Lanora"
+#define MyAppExeName "Lanora.exe"
 
 [Setup]
 AppId={{7D5E1E4A-2C9B-4A68-9A4B-8B7C2D91E3F0}
@@ -13,7 +13,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=output
-OutputBaseFilename=LanDrop-Setup-{#MyAppVersion}
+OutputBaseFilename=Lanora-Setup-{#MyAppVersion}
 SetupIconFile=..\resources\icons\landrop.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
@@ -30,10 +30,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务:"
-Name: "startup"; Description: "开机自动启动 LanDrop"; GroupDescription: "附加任务:"; Flags: unchecked
+Name: "startup"; Description: "开机自动启动 Lanora"; GroupDescription: "附加任务:"; Flags: unchecked
 
 [Files]
-Source: "dist\LanDrop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\Lanora\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

@@ -9,7 +9,7 @@ ApplicationWindow {
     minimumWidth: 360
     minimumHeight: 540
     visible: true
-    title: "LanDrop"
+    title: "Lanora"
 
     readonly property bool isDark: platformHelper.themeMode === "dark"
                                    ? true

@@ -310,7 +310,7 @@ Rectangle {
                         anchors.rightMargin: 18
 
                         Text {
-                            text: "LanDrop"
+                            text: "Lanora"
                             color: settingsPane.theme.textPrimary
                             font.pixelSize: 14
                             font.weight: Font.Medium

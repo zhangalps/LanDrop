@@ -129,7 +129,7 @@ Item {
             wrapMode: Text.Wrap
             lineHeight: 1.35
             text: emptyState.discoverable
-                  ? qsTr("请确保对方已打开 LanDrop 并连接同一局域网 / Wi-Fi")
+                  ? qsTr("请确保对方已打开 Lanora 并连接同一局域网 / Wi-Fi")
                   : qsTr("已暂停广播本机，前往设置开启「允许附近设备发现」即可恢复")
             color: emptyState.theme.textMuted
             font.pixelSize: 13

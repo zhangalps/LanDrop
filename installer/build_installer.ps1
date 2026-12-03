@@ -17,17 +17,17 @@ $ProgressPreference = "SilentlyContinue"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $QtPrefixPath = Split-Path -Parent $QtBinDir
 $BuildDir = Join-Path $ProjectRoot "build\windows_release"
-$DistAppDir = Join-Path $PSScriptRoot "dist\LanDrop"
-$PayloadZip = Join-Path $PSScriptRoot "dist\LanDrop-Payload.zip"
+$DistAppDir = Join-Path $PSScriptRoot "dist\Lanora"
+$PayloadZip = Join-Path $PSScriptRoot "dist\Lanora-Payload.zip"
 $OutputRoot = Join-Path $PSScriptRoot "output"
-$SetupExePath = Join-Path $OutputRoot "LanDrop-Setup-$Version.exe"
+$SetupExePath = Join-Path $OutputRoot "Lanora-Setup-$Version.exe"
 $IconPath = Join-Path $ProjectRoot "resources\icons\landrop.ico"
 $SetupSrcDir = Join-Path $PSScriptRoot "setup_src"
 $CscExe = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 $env:Path = "$MinGwBinDir;$QtBinDir;$CMakeBinDir;" + $env:Path
 
-Write-Host "[1/5] Configuring & building LanDrop (Release)..." -ForegroundColor Cyan
+Write-Host "[1/5] Configuring & building Lanora (Release)..." -ForegroundColor Cyan
 cmake -S $ProjectRoot -B $BuildDir -G "MinGW Makefiles" `
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_PREFIX_PATH=$QtPrefixPath" `
@@ -41,14 +41,14 @@ if ($LASTEXITCODE -ne 0) { throw "CMake build failed." }
 Write-Host "[2/5] Deploying Qt6 & QML runtime via windeployqt..." -ForegroundColor Cyan
 if (Test-Path $DistAppDir) { Remove-Item -Recurse -Force $DistAppDir }
 New-Item -ItemType Directory -Force -Path $DistAppDir | Out-Null
-Copy-Item (Join-Path $BuildDir "LanDrop.exe") $DistAppDir -Force
+Copy-Item (Join-Path $BuildDir "Lanora.exe") $DistAppDir -Force
 
 & "$QtBinDir\windeployqt.exe" `
     --release `
     --qmldir (Join-Path $ProjectRoot "qml") `
     --no-translations `
     --no-opengl-sw `
-    (Join-Path $DistAppDir "LanDrop.exe")
+    (Join-Path $DistAppDir "Lanora.exe")
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed." }
 
 foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll")) {
@@ -56,7 +56,7 @@ foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll
     if (Test-Path $dllPath) { Copy-Item $dllPath $DistAppDir -Force }
 }
 
-foreach ($req in @("LanDrop.exe", "Qt6Core.dll", "Qt6Multimedia.dll")) {
+foreach ($req in @("Lanora.exe", "Qt6Core.dll", "Qt6Multimedia.dll")) {
     if (-not (Test-Path (Join-Path $DistAppDir $req))) {
         throw "Required runtime file missing from deployment: $req"
     }
@@ -160,7 +160,7 @@ if ($ApkPath -and (Test-Path $ApkPath)) {
 
 if ($sourceApk) {
     $isDebugApk = $sourceApk.Name -match "debug"
-    $apkOutName = if ($isDebugApk) { "LanDrop-Android-$Version-debug.apk" } else { "LanDrop-Android-$Version.apk" }
+    $apkOutName = if ($isDebugApk) { "Lanora-Android-$Version-debug.apk" } else { "Lanora-Android-$Version.apk" }
     $apkOutPath = Join-Path $OutputRoot $apkOutName
     Copy-Item $sourceApk.FullName $apkOutPath -Force
     $apkSizeMb = [Math]::Round((Get-Item $apkOutPath).Length / 1MB, 2)

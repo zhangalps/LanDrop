@@ -173,6 +173,9 @@ set_target_properties(LanDrop PROPERTIES
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
+if(NOT ANDROID)
+    set_target_properties(LanDrop PROPERTIES OUTPUT_NAME "Lanora")
+endif()
 
 if(ANDROID)
     set_property(TARGET LanDrop APPEND PROPERTY

@@ -47,7 +47,7 @@ QtObject {
     }
 
     function _avatarIndex(seed) {
-        var s = seed ? String(seed) : "LanDrop"
+        var s = seed ? String(seed) : "Lanora"
         var h = 2166136261
         for (var i = 0; i < s.length; ++i) {
             h ^= s.charCodeAt(i)

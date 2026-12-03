@@ -17,8 +17,8 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("LanDrop"));
-    app.setOrganizationName(QStringLiteral("LanDrop"));
+    app.setApplicationName(QStringLiteral("Lanora"));
+    app.setOrganizationName(QStringLiteral("Lanora"));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/landrop.png")));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

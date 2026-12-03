@@ -52,7 +52,7 @@ bool isVirtualInterface(const QNetworkInterface &iface)
 QString tryWritableLanDropDir(const QString &base)
 {
     if (base.isEmpty()) return {};
-    const QString target = QDir(base).filePath(QStringLiteral("LanDrop"));
+    const QString target = QDir(base).filePath(QStringLiteral("Lanora"));
     QDir dir(target);
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) return {};
 
@@ -95,7 +95,7 @@ QString AndroidHelper::localDeviceName()
     if (!host.isEmpty() && host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) != 0) {
         return host;
     }
-    return QStringLiteral("LanDrop Device");
+    return QStringLiteral("Lanora Device");
 }
 
 QString AndroidHelper::localIpAddress()

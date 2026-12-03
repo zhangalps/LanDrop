@@ -70,7 +70,7 @@ Rectangle {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "LanDrop"
+                text: "Lanora"
                 color: chatPane.theme.textPrimary
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
@@ -178,7 +178,7 @@ Rectangle {
                 onRevealFileRequested: function(p) { platformHelper.revealInFolder(p) }
                 onSaveFileRequested: function(p, n) {
                     var saved = platformHelper.saveToPublicStorage(p, n, "file")
-                    chatToast.show(saved.length > 0 ? qsTr("已保存到 Download/LanDrop") : qsTr("保存失败"))
+                    chatToast.show(saved.length > 0 ? qsTr("已保存到 Download/Lanora") : qsTr("保存失败"))
                 }
             }
         }

@@ -46,7 +46,7 @@ QString defaultRecordingSaveDir()
     QString movies = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     if (movies.isEmpty()) movies = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (movies.isEmpty()) movies = QDir::homePath();
-    return QDir(movies).filePath(QStringLiteral("LanDrop"));
+    return QDir(movies).filePath(QStringLiteral("Lanora"));
 }
 
 QString formatDurationMs(qint64 ms)
@@ -95,7 +95,7 @@ QString ensureUniqueFilePath(const QString &dirPath, const QString &fileName)
 {
     QString clean = fileName.trimmed();
     if (clean.isEmpty()) {
-        clean = QStringLiteral("LanDrop_录屏_%1.mp4")
+        clean = QStringLiteral("Lanora_录屏_%1.mp4")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
     }
     if (!clean.endsWith(QLatin1String(".mp4"), Qt::CaseInsensitive)) clean += QStringLiteral(".mp4");

@@ -235,7 +235,7 @@ void WindowsScreenRecorder::finishRecording(bool shouldDiscard, const QString &t
         emit recordingError(QStringLiteral("录屏文件生成失败"));
         return;
     }
-    const QString suggested = QStringLiteral("LanDrop_录屏_%1.mp4")
+    const QString suggested = QStringLiteral("Lanora_录屏_%1.mp4")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
     emit recordingCompleted(tempPath, suggested, defaultSaveDir(),
                             record_utils::formatDurationMs(m_elapsedMs),
