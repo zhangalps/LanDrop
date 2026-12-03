@@ -5,8 +5,10 @@ param(
     [string]$QtBinDir = "F:\Qt\6.12.0\mingw_64\bin",
     [string]$MinGwBinDir = "F:\Qt\Tools\mingw1310_64\bin",
     [string]$CMakeBinDir = "F:\Qt\Tools\CMake_64\bin",
-    [string]$Version = "1.0.0",
-    [string]$ApkPath = ""
+    [string]$Version = "1.1.0",
+    [string]$ApkPath = "",
+    [string]$FfmpegExePath = "",
+    [switch]$SkipFfmpeg
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,7 +27,7 @@ $CscExe = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 $env:Path = "$MinGwBinDir;$QtBinDir;$CMakeBinDir;" + $env:Path
 
-Write-Host "[1/4] Configuring & building LanDrop (Release)..." -ForegroundColor Cyan
+Write-Host "[1/5] Configuring & building LanDrop (Release)..." -ForegroundColor Cyan
 cmake -S $ProjectRoot -B $BuildDir -G "MinGW Makefiles" `
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_PREFIX_PATH=$QtPrefixPath" `
@@ -36,7 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw "CMake configure failed." }
 cmake --build $BuildDir -j 8
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed." }
 
-Write-Host "[2/4] Deploying Qt6 & QML runtime via windeployqt..." -ForegroundColor Cyan
+Write-Host "[2/5] Deploying Qt6 & QML runtime via windeployqt..." -ForegroundColor Cyan
 if (Test-Path $DistAppDir) { Remove-Item -Recurse -Force $DistAppDir }
 New-Item -ItemType Directory -Force -Path $DistAppDir | Out-Null
 Copy-Item (Join-Path $BuildDir "LanDrop.exe") $DistAppDir -Force
@@ -54,7 +56,40 @@ foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll
     if (Test-Path $dllPath) { Copy-Item $dllPath $DistAppDir -Force }
 }
 
-Write-Host "[3/4] Packing payload archive..." -ForegroundColor Cyan
+foreach ($req in @("LanDrop.exe", "Qt6Core.dll", "Qt6Multimedia.dll")) {
+    if (-not (Test-Path (Join-Path $DistAppDir $req))) {
+        throw "Required runtime file missing from deployment: $req"
+    }
+}
+
+if (-not $SkipFfmpeg) {
+    $resolvedFfmpeg = $null
+    if ($FfmpegExePath -and (Test-Path $FfmpegExePath)) {
+        $resolvedFfmpeg = $FfmpegExePath
+    } else {
+        $cmd = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) {
+            $resolvedFfmpeg = $cmd.Source
+        } else {
+            $wingetRoot = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
+            if (Test-Path $wingetRoot) {
+                $found = Get-ChildItem -Path $wingetRoot -Filter "ffmpeg.exe" -Recurse -ErrorAction SilentlyContinue |
+                    Select-Object -First 1
+                if ($found) { $resolvedFfmpeg = $found.FullName }
+            }
+        }
+    }
+
+    if ($resolvedFfmpeg -and (Test-Path $resolvedFfmpeg)) {
+        Copy-Item $resolvedFfmpeg (Join-Path $DistAppDir "ffmpeg.exe") -Force
+        $ffMb = [Math]::Round((Get-Item $resolvedFfmpeg).Length / 1MB, 1)
+        Write-Host "Bundled ffmpeg.exe ($ffMb MB) from: $resolvedFfmpeg" -ForegroundColor Green
+    } else {
+        Write-Host "Warning: ffmpeg.exe not found; installer will rely on QMediaRecorder fallback on target PCs." -ForegroundColor Yellow
+    }
+}
+
+Write-Host "[3/5] Packing payload archive..." -ForegroundColor Cyan
 if (Test-Path $PayloadZip) { Remove-Item -Force $PayloadZip }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
@@ -64,7 +99,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     $false
 )
 
-Write-Host "[4/4] Building standalone GUI installer EXE..." -ForegroundColor Cyan
+Write-Host "[4/5] Building standalone GUI installer EXE..." -ForegroundColor Cyan
 if (Test-Path $OutputRoot) { Remove-Item -Recurse -Force $OutputRoot }
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 
@@ -81,6 +116,7 @@ if ($iscc) {
     $srcFiles = @(
         (Join-Path $SetupSrcDir "Program.cs"),
         (Join-Path $SetupSrcDir "InstallEngine.cs"),
+        (Join-Path $SetupSrcDir "ModernInstallerControls.cs"),
         (Join-Path $SetupSrcDir "InstallerForm.cs")
     )
     & $CscExe `
@@ -128,7 +164,9 @@ if ($sourceApk) {
     $apkOutPath = Join-Path $OutputRoot $apkOutName
     Copy-Item $sourceApk.FullName $apkOutPath -Force
     $apkSizeMb = [Math]::Round((Get-Item $apkOutPath).Length / 1MB, 2)
-    Write-Host "Android APK ready: $apkOutPath ($apkSizeMb MB, from $($sourceApk.Name))" -ForegroundColor Green
+    $apkTime = $sourceApk.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")
+    Write-Host "Android APK ready: $apkOutPath ($apkSizeMb MB, built $apkTime, from $($sourceApk.Name))" -ForegroundColor Green
+    Write-Host "Note: If QML or core C++ changed, rebuild the Android APK in Qt Creator before distributing." -ForegroundColor DarkGray
 } else {
     Write-Host "No Android APK found under build/ (skipping APK copy)." -ForegroundColor Yellow
 }

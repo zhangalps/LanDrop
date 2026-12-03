@@ -225,7 +225,14 @@ Rectangle {
                     }
                 }
 
-                // Section 2: Appearance
+                // Section 2: Screen Recording (Windows only)
+                SettingsRecordingSection {
+                    Layout.fillWidth: true
+                    visible: screenRecorder.supported
+                    theme: settingsPane.theme
+                }
+
+                // Section 3: Appearance
                 Text {
                     text: qsTr("外观主题")
                     color: settingsPane.theme.textMuted

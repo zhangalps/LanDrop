@@ -22,6 +22,7 @@
 - **REQ-009**：聊天记录中的图片支持复制并粘贴到其他应用 — `Verified (已验证)`
 - **REQ-010**：参考 Gemini App 新增设置界面（收敛重命名、在线状态与主题切换）、引入渐变色视觉与全局交互动画 — `Verified (已验证)`
 - **REQ-011**：Windows 平台增加区域截图与截图后 OCR 识别文字功能 — `Verified (已验证)`
+- **REQ-012**：Windows 平台区域/全屏录屏（支持暂停/继续、实时录音开关、光标录制、悬浮控制条、默认视频目录保存与改路径、一键发送） — `Verified (已验证)`
 
 ---
 
@@ -253,6 +254,28 @@ flowchart LR
 
 ---
 
+## REQ-012：Windows 平台区域/全屏录屏（含录音、悬浮控制条与保存/快传闭环）
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-03
+- **原始需求**：Windows 端增加录屏功能，支持选区、暂停/继续、开关录音、实时时长、默认保存至视频文件夹并在结束时让用户确认保存或修改保存地址。
+
+### 1. 产品体验与分层设计
+- **Platform 录屏引擎（Windows 专属 YUV 4:4:4 清晰文字管线）**：新增 [FfmpegPipeEncoder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.h) / [FfmpegPipeEncoder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.cpp)、[ScreenRecordUtils.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.h) / [ScreenRecordUtils.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.cpp) 与 [WindowsScreenRecorder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.h) / [WindowsScreenRecorder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.cpp)：
+  - 优先使用本机 `ffmpeg.exe`（`libx264 -pix_fmt yuv444p -crf 15 -preset veryfast`）直接接收原始 BGRA 帧，彻底避免 `NV12`（YUV 4:2:0）色度二次采样造成的桌面文字/ClearType 彩边模糊，并按墙钟节奏补帧确保音画与真实时长一致；若未检测到 `ffmpeg.exe` 则自动降级为 Qt Multimedia `QMediaRecorder`（高码率 8/16/28 Mbps）兜底。
+  - 支持 `QAudioSource` 麦克风 PCM 采集与停止时自动 AAC 混流、自动偶数分辨率对齐、鼠标光标叠加录制、暂停/继续无缝时长衔接、默认保存至系统「视频/LanDrop」并记忆上次保存目录，Android 构建完全隔离。
+- **完整交互闭环（UI 层组件化）**：
+  - **双入口**：首页新增「屏幕录制」快捷卡片（无连接设备时也可随时录屏），聊天输入栏新增录屏按钮（录完可一键发送）。
+  - **选区与录前配置**：[ScreenRecordSelector.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordSelector.qml) 支持自由拖拽选区或一键「全屏录制」，并提供 `24/30 FPS` 与麦克风录音开关。
+  - **录中无干扰体验**：[RecordingBorderWindow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingBorderWindow.qml) 在选区外侧提供鼠标穿透边界框（不入画、不挡点击）；[RecordingControlBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingControlBar.qml) 提供可拖拽置顶磨砂胶囊（呼吸红点、实时时长、暂停/继续、实时开麦/静音、结束、放弃）。
+  - **录后保存与快传闭环**：[RecordingSaveDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/RecordingSaveDialog.qml) 展示时长/分辨率/文件大小，支持重命名、修改保存目录、放弃清理、「保存并打开」以及已连接会话时的「保存并发送」；整体生命周期由 [ScreenRecordCoordinator.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordCoordinator.qml) 协调。
+
+### 2. 变更追溯与验证
+- 关联文件：[FfmpegPipeEncoder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.h)、[FfmpegPipeEncoder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.cpp)、[ScreenRecordUtils.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.h)、[ScreenRecordUtils.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.cpp)、[WindowsScreenRecorder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.h)、[WindowsScreenRecorder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.cpp)、[ScreenRecordSelector.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordSelector.qml)、[RecordingBorderWindow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingBorderWindow.qml)、[RecordingControlBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingControlBar.qml)、[ScreenRecordCoordinator.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordCoordinator.qml)、[RecordingSaveDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/RecordingSaveDialog.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[main.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/main.cpp)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
+- 自动化验证：`LanDropTests::testWindowsScreenRecorderLifecycle`（含 `ffmpeg_yuv444p` 无麦 `2560x1600` 与有麦 `640x480` 完整录屏/暂停/继续/停止/导出）通过，MinGW 全量 13/13 单元测试通过，MSVC2022 Debug 同步验证通过。
+
+---
+
 ## REQ-009：聊天记录中的图片支持复制并粘贴到其他应用
 
 - **当前状态**：`Verified (已验证)`
@@ -312,3 +335,25 @@ flowchart LR
 ### 2. 变更追溯与验证
 - 关联文件：[WindowsScreenCapture.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.h)、[WindowsScreenCapture.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenCapture.cpp)、[ScreenshotOverlay.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenshotOverlay.qml)、[OcrResultDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/OcrResultDialog.qml)、[ChatInputActionMenu.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputActionMenu.qml)、[ChatInputBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ChatInputBar.qml)、[ChatPane.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/ChatPane.qml)、[Main.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/Main.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
 - 自动化验证：`LanDropTests::testWindowsScreenCropAndOcr` 通过（全量 12/12 单元测试通过）。
+
+---
+
+## REQ-012：Windows 平台区域/全屏录屏（含录音、悬浮控制条与保存/快传闭环）
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-03
+- **原始需求**：Windows 端增加录屏功能，支持选区、暂停/继续、开关录音、实时时长、默认保存至视频文件夹并在结束时让用户确认保存或修改保存地址。
+
+### 1. 产品体验与分层设计
+- **Platform 录屏引擎（Windows 专属 YUV 4:4:4 清晰文字管线）**：新增 [FfmpegPipeEncoder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.h) / [FfmpegPipeEncoder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.cpp)、[ScreenRecordUtils.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.h) / [ScreenRecordUtils.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.cpp) 与 [WindowsScreenRecorder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.h) / [WindowsScreenRecorder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.cpp)：
+  - 优先使用本机 `ffmpeg.exe`（`libx264 -pix_fmt yuv444p -crf 15 -preset veryfast`）直接接收原始 BGRA 帧，彻底避免 `NV12`（YUV 4:2:0）色度二次采样造成的桌面文字/ClearType 彩边模糊，并按墙钟节奏补帧确保音画与真实时长一致；若未检测到 `ffmpeg.exe` 则自动降级为 Qt Multimedia `QMediaRecorder`（高码率 8/16/28 Mbps）兜底。
+  - 支持 `QAudioSource` 麦克风 PCM 采集与停止时自动 AAC 混流、自动偶数分辨率对齐、鼠标光标叠加录制、暂停/继续无缝时长衔接、默认保存至系统「视频/LanDrop」并记忆上次保存目录，Android 构建完全隔离。
+- **完整交互闭环（UI 层组件化）**：
+  - **双入口**：首页新增「屏幕录制」快捷卡片（无连接设备时也可随时录屏），聊天输入栏新增录屏按钮（录完可一键发送）。
+  - **选区与录前配置**：[ScreenRecordSelector.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordSelector.qml) 支持自由拖拽选区或一键「全屏录制」，并提供 `24/30 FPS` 与麦克风录音开关。
+  - **录中无干扰体验**：[RecordingBorderWindow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingBorderWindow.qml) 在选区外侧提供鼠标穿透边界框（不入画、不挡点击）；[RecordingControlBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingControlBar.qml) 提供可拖拽置顶磨砂胶囊（呼吸红点、实时时长、暂停/继续、实时开麦/静音、结束、放弃）。
+  - **录后保存与快传闭环**：[RecordingSaveDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/RecordingSaveDialog.qml) 展示时长/分辨率/文件大小，支持重命名、修改保存目录、放弃清理、「保存并打开」以及已连接会话时的「保存并发送」；整体生命周期由 [ScreenRecordCoordinator.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordCoordinator.qml) 协调。
+
+### 2. 变更追溯与验证
+- 关联文件：[FfmpegPipeEncoder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.h)、[FfmpegPipeEncoder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.cpp)、[ScreenRecordUtils.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.h)、[ScreenRecordUtils.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.cpp)、[WindowsScreenRecorder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.h)、[WindowsScreenRecorder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.cpp)、[ScreenRecordSelector.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordSelector.qml)、[RecordingBorderWindow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingBorderWindow.qml)、[RecordingControlBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingControlBar.qml)、[ScreenRecordCoordinator.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordCoordinator.qml)、[RecordingSaveDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/RecordingSaveDialog.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[main.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/main.cpp)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
+- 自动化验证：`LanDropTests::testWindowsScreenRecorderLifecycle`（含 `ffmpeg_yuv444p` 无麦 `2560x1600` 与有麦 `640x480` 完整录屏/暂停/继续/停止/导出）通过，MinGW 全量 13/13 单元测试通过，MSVC2022 Debug 同步验证通过。

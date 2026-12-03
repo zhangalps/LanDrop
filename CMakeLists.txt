@@ -56,6 +56,14 @@ set(LANDROP_CORE_SOURCES
     src/platform/ClipboardBridge.cpp
     src/platform/WindowsScreenCapture.h
     src/platform/WindowsScreenCapture.cpp
+    src/platform/DxgiScreenGrabber.h
+    src/platform/DxgiScreenGrabber.cpp
+    src/platform/FfmpegPipeEncoder.h
+    src/platform/FfmpegPipeEncoder.cpp
+    src/platform/ScreenRecordUtils.h
+    src/platform/ScreenRecordUtils.cpp
+    src/platform/WindowsScreenRecorder.h
+    src/platform/WindowsScreenRecorder.cpp
     src/platform/AndroidHelper.h
     src/platform/AndroidHelper.cpp
 )
@@ -71,6 +79,12 @@ target_link_libraries(LanDropCore PUBLIC
     Qt6::Gui
     Qt6::Network
 )
+
+if(WIN32)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Multimedia)
+    target_link_libraries(LanDropCore PUBLIC Qt6::Multimedia d3d11 dxgi)
+    target_compile_definitions(LanDropCore PUBLIC LANDROP_HAS_MULTIMEDIA=1)
+endif()
 
 if(ANDROID)
     find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
@@ -102,6 +116,9 @@ set(LANDROP_QML_FILES
     qml/ChatPane.qml
     qml/SettingsPane.qml
     qml/components/AvatarBadge.qml
+    qml/components/DesktopSidebarRail.qml
+    qml/components/HeaderIconButton.qml
+    qml/components/PlusActionMenu.qml
     qml/components/DeviceListCard.qml
     qml/components/ChatHeaderBar.qml
     qml/components/MediaCard.qml
@@ -109,7 +126,14 @@ set(LANDROP_QML_FILES
     qml/components/MessageRow.qml
     qml/components/PendingImagePreview.qml
     qml/components/SettingsIdentityCard.qml
+    qml/components/SettingsRecordingSection.qml
+    qml/components/QuickActionTile.qml
+    qml/components/DiscoveryEmptyState.qml
     qml/components/ScreenshotOverlay.qml
+    qml/components/ScreenRecordSelector.qml
+    qml/components/RecordingBorderWindow.qml
+    qml/components/RecordingControlBar.qml
+    qml/components/ScreenRecordCoordinator.qml
     qml/components/ChatInputActionMenu.qml
     qml/components/ChatInputBar.qml
     qml/components/ImageLightbox.qml
@@ -120,6 +144,7 @@ set(LANDROP_QML_FILES
     qml/dialogs/DirectConnectDialog.qml
     qml/dialogs/GroupMembersDialog.qml
     qml/dialogs/OcrResultDialog.qml
+    qml/dialogs/RecordingSaveDialog.qml
 )
 
 foreach(qml_file IN LISTS LANDROP_QML_FILES)

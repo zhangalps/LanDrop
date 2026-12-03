@@ -3,8 +3,10 @@
 #include "core/Protocol.h"
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
+#include "platform/AndroidHelper.h"
 #include "platform/ClipboardBridge.h"
 #include "platform/WindowsScreenCapture.h"
+#include "platform/WindowsScreenRecorder.h"
 
 #include <QColor>
 #include <QCryptographicHash>
@@ -415,6 +417,65 @@ private slots:
         QVERIFY2(recognized.contains(QStringLiteral("LanDrop"), Qt::CaseInsensitive)
                      || recognized.contains(QStringLiteral("2026")),
                  qPrintable(QStringLiteral("Unexpected OCR output: ") + recognized));
+#endif
+    }
+
+    void testWindowsScreenRecorderLifecycle()
+    {
+        WindowsScreenRecorder recorder;
+        QVERIFY(!recorder.defaultSaveDir().isEmpty());
+        recorder.setFps(24);
+        QCOMPARE(recorder.fps(), 24);
+        recorder.setMicEnabled(false);
+        QVERIFY(!recorder.isMicEnabled());
+
+#if defined(Q_OS_WIN) && defined(LANDROP_HAS_MULTIMEDIA)
+        QVERIFY(recorder.isSupported());
+        QSignalSpy doneSpy(&recorder, &WindowsScreenRecorder::recordingCompleted);
+        QSignalSpy errSpy(&recorder, &WindowsScreenRecorder::recordingError);
+
+        QVERIFY(recorder.startRegionRecording(0, 0, 0, 0, 1707, 1067, 1.5));
+        QVERIFY(recorder.isRecording());
+        QTest::qWait(500);
+
+        recorder.pauseRecording();
+        QVERIFY(recorder.isPaused());
+        QTest::qWait(200);
+
+        recorder.resumeRecording();
+        QVERIFY(!recorder.isPaused());
+        QTest::qWait(400);
+
+        recorder.stopRecording();
+        QTRY_VERIFY_WITH_TIMEOUT(doneSpy.count() == 1 || errSpy.count() > 0, 8000);
+        QVERIFY2(errSpy.isEmpty(), errSpy.isEmpty() ? "" : qPrintable(errSpy.first().first().toString()));
+        QCOMPARE(doneSpy.count(), 1);
+
+        const QString tempMp4 = doneSpy.first().at(0).toString();
+        QVERIFY(QFileInfo::exists(tempMp4));
+        QVERIFY(QFileInfo(tempMp4).size() > 0);
+
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+        const QString savedPath = recorder.saveRecording(tempMp4, outDir.path(), QStringLiteral("demo_rec.mp4"));
+        QVERIFY(!savedPath.isEmpty());
+        QVERIFY(QFileInfo::exists(savedPath));
+        QVERIFY(QFileInfo(savedPath).size() > 0);
+        QVERIFY(!QFileInfo::exists(tempMp4));
+
+        if (WindowsScreenRecorder::hasMicrophone()) {
+            WindowsScreenRecorder micRecorder;
+            micRecorder.setMicEnabled(true);
+            QSignalSpy micDone(&micRecorder, &WindowsScreenRecorder::recordingCompleted);
+            QSignalSpy micErr(&micRecorder, &WindowsScreenRecorder::recordingError);
+            QVERIFY(micRecorder.startRegionRecording(0, 0, 0, 0, 640, 480, 1.0));
+            QTest::qWait(400);
+            micRecorder.stopRecording();
+            QTRY_VERIFY_WITH_TIMEOUT(micDone.count() == 1 || micErr.count() > 0, 8000);
+            if (micDone.count() == 1) {
+                micRecorder.discardTempFile(micDone.first().at(0).toString());
+            }
+        }
 #endif
     }
 };

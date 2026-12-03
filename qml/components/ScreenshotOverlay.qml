@@ -7,8 +7,9 @@ Window {
     id: overlay
     required property QtObject theme
 
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-    modality: Qt.ApplicationModal
+    transientParent: null
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    modality: Qt.NonModal
     visible: false
     color: "#000000"
 

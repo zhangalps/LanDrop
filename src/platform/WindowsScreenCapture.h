@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QUrl>
+#include <QVariantList>
 #include <QVariantMap>
 
 class QWindow;
@@ -19,6 +20,7 @@ public:
     explicit WindowsScreenCapture(QObject *parent = nullptr);
 
     static void setWindowTransitionsDisabled(QWindow *window, bool disabled);
+    static QVariantList listVisibleWindows(int screenX, int screenY, int screenW, int screenH, qreal dpr);
     QVariantMap captureDesktopSnapshot();
     const QImage &lastSnapshotImage() const { return m_lastSnapshot; }
     QUrl cropAndSave(const QString &sourcePath,

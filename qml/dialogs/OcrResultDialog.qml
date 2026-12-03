@@ -6,6 +6,7 @@ Dialog {
     id: dlg
     required property QtObject theme
     property bool loading: false
+    property bool canInsertToInput: true
     property string recognizedText: ""
     property string errorText: ""
 
@@ -140,6 +141,7 @@ Dialog {
 
             Button {
                 id: insertBtn
+                visible: dlg.canInsertToInput
                 Layout.fillWidth: true
                 Layout.preferredHeight: 38
                 enabled: !dlg.loading && resultArea.text.trim().length > 0

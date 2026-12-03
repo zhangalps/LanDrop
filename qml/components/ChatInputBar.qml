@@ -11,6 +11,7 @@ Rectangle {
 
     signal attachClicked()
     signal screenshotRequested()
+    signal recordScreenRequested()
     signal previewImageRequested(url imageUrl)
     signal sendTextRequested(string text)
     signal sendFilesRequested(var urls)
@@ -158,7 +159,6 @@ Rectangle {
                     ctx.lineWidth = 1.6
                     ctx.lineCap = "round"
                     ctx.lineJoin = "round"
-                    // Crop frame corners
                     var l = width * 0.28, r = width * 0.72, t = height * 0.28, b = height * 0.72, d = width * 0.12
                     ctx.beginPath()
                     ctx.moveTo(l, t + d); ctx.lineTo(l, t); ctx.lineTo(l + d, t)
@@ -170,6 +170,45 @@ Rectangle {
                 Connections {
                     target: inputBar.theme
                     function onTextPrimaryChanged() { shotCanvas.requestPaint() }
+                }
+            }
+        }
+
+        Button {
+            visible: screenRecorder.supported
+            enabled: inputBar.connected
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
+            Layout.alignment: Qt.AlignBottom
+            hoverEnabled: true
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("录制屏幕")
+            onClicked: inputBar.recordScreenRequested()
+
+            background: Rectangle {
+                radius: 22
+                color: parent.hovered ? inputBar.theme.divider : inputBar.theme.inputBg
+            }
+
+            contentItem: Canvas {
+                id: recIconCanvas
+                opacity: inputBar.connected ? 1.0 : 0.4
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = inputBar.theme.textPrimary
+                    ctx.lineWidth = 1.6
+                    ctx.beginPath()
+                    ctx.arc(width * 0.50, height * 0.50, width * 0.22, 0, Math.PI * 2)
+                    ctx.stroke()
+                    ctx.fillStyle = "#EF4444"
+                    ctx.beginPath()
+                    ctx.arc(width * 0.50, height * 0.50, width * 0.10, 0, Math.PI * 2)
+                    ctx.fill()
+                }
+                Connections {
+                    target: inputBar.theme
+                    function onTextPrimaryChanged() { recIconCanvas.requestPaint() }
                 }
             }
         }

@@ -99,7 +99,11 @@ ApplicationWindow {
         return root.isWide ? desktopChatPane : mobileStack.currentItem
     }
 
-    function startWindowsScreenshot() {
+    property bool screenshotFromChat: false
+
+    function startWindowsScreenshot(fromChat) {
+        root.screenshotFromChat = (fromChat === true)
+        platformHelper.setQuitOnLastWindowClosed(false)
         platformHelper.setWindowTransitionsDisabled(root, true)
         root.visible = false
         screenshotDelayTimer.restart()
@@ -108,21 +112,26 @@ ApplicationWindow {
     function restoreWindowAfterScreenshot() {
         root.visible = true
         platformHelper.setWindowTransitionsDisabled(root, false)
+        platformHelper.setQuitOnLastWindowClosed(true)
         root.raise()
         root.requestActivate()
     }
 
-    // Desktop Wide Two-Pane Layout
+    // Desktop Wide Layout (Sidebar Rail + Device List + Chat/Settings)
     RowLayout {
         anchors.fill: parent
         spacing: 0
         visible: root.isWide
 
-        DeviceListPane {
-            Layout.preferredWidth: 280
+        DesktopSidebarRail {
+            Layout.preferredWidth: 52
             Layout.fillHeight: true
             theme: appTheme
-            onSettingsRequested: root.desktopSettingsOpen = true
+            settingsOpen: root.desktopSettingsOpen
+            onDevicesRequested: root.desktopSettingsOpen = false
+            onScreenshotRequested: root.startWindowsScreenshot(false)
+            onRecordScreenRequested: recordCoordinator.start(false)
+            onSettingsRequested: root.desktopSettingsOpen = !root.desktopSettingsOpen
         }
 
         Rectangle {
@@ -135,15 +144,39 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            ChatPane {
-                id: desktopChatPane
+            RowLayout {
                 anchors.fill: parent
-                theme: appTheme
-                showBackButton: false
-                onScreenshotRequested: root.startWindowsScreenshot()
-                onOcrRequested: function(src) {
-                    ocrResultDialog.openLoading()
-                    platformHelper.recognizeImageText(src)
+                spacing: 0
+
+                DeviceListPane {
+                    Layout.preferredWidth: 268
+                    Layout.fillHeight: true
+                    theme: appTheme
+                    showRailControls: true
+                    onSettingsRequested: root.desktopSettingsOpen = true
+                    onScreenshotRequested: root.startWindowsScreenshot(false)
+                    onRecordScreenRequested: recordCoordinator.start(false)
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.fillHeight: true
+                    color: appTheme.divider
+                }
+
+                ChatPane {
+                    id: desktopChatPane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    theme: appTheme
+                    showBackButton: false
+                    onScreenshotRequested: root.startWindowsScreenshot(true)
+                    onRecordScreenRequested: recordCoordinator.start(true)
+                    onOcrRequested: function(src) {
+                        ocrResultDialog.canInsertToInput = true
+                        ocrResultDialog.openLoading()
+                        platformHelper.recognizeImageText(src)
+                    }
                 }
             }
 
@@ -177,6 +210,8 @@ ApplicationWindow {
         initialItem: DeviceListPane {
             theme: appTheme
             onSettingsRequested: mobileStack.push(mobileSettingsComponent)
+            onScreenshotRequested: root.startWindowsScreenshot(false)
+            onRecordScreenRequested: recordCoordinator.start(false)
         }
 
         pushEnter: Transition {
@@ -220,8 +255,10 @@ ApplicationWindow {
         ChatPane {
             theme: appTheme
             showBackButton: true
-            onScreenshotRequested: root.startWindowsScreenshot()
+            onScreenshotRequested: root.startWindowsScreenshot(true)
+            onRecordScreenRequested: recordCoordinator.start(true)
             onOcrRequested: function(src) {
+                ocrResultDialog.canInsertToInput = true
                 ocrResultDialog.openLoading()
                 platformHelper.recognizeImageText(src)
             }
@@ -311,11 +348,18 @@ ApplicationWindow {
         theme: appTheme
         onImageCaptured: function(url) {
             root.restoreWindowAfterScreenshot()
-            var pane = root.activeChatPaneItem()
-            if (pane && pane.appendPastedImage) pane.appendPastedImage(url)
+            if (root.screenshotFromChat) {
+                var pane = root.activeChatPaneItem()
+                if (pane && pane.appendPastedImage) {
+                    pane.appendPastedImage(url)
+                    return
+                }
+            }
+            toastBanner.show(qsTr("已复制截图到剪贴板"))
         }
         onOcrRequested: function(url) {
             root.restoreWindowAfterScreenshot()
+            ocrResultDialog.canInsertToInput = root.screenshotFromChat
             ocrResultDialog.openLoading()
             platformHelper.recognizeImageText(url.toString())
         }
@@ -332,6 +376,26 @@ ApplicationWindow {
         onInsertTextRequested: function(txt) {
             var pane = root.activeChatPaneItem()
             if (pane && pane.insertInputText) pane.insertInputText(txt)
+        }
+        onToastRequested: function(msg) { toastBanner.show(msg) }
+    }
+
+    ScreenRecordCoordinator {
+        id: recordCoordinator
+        theme: appTheme
+        canSendToChat: (groupManager.activeGroupId.length > 0 && groupManager.activeGroupIsJoined)
+                       || (transferManager.activePeerId.length > 0 && transferManager.activePeerState === 3)
+        onHideMainWindowRequested: {
+            platformHelper.setQuitOnLastWindowClosed(false)
+            platformHelper.setWindowTransitionsDisabled(root, true)
+            root.visible = false
+        }
+        onRestoreMainWindowRequested: root.restoreWindowAfterScreenshot()
+        onSendRecordedFileRequested: function(fileUrl) {
+            if (groupManager.activeGroupId.length > 0 && groupManager.activeGroupIsJoined)
+                groupManager.sendFiles([fileUrl])
+            else if (transferManager.activePeerId.length > 0 && transferManager.activePeerState === 3)
+                transferManager.sendFiles([fileUrl])
         }
         onToastRequested: function(msg) { toastBanner.show(msg) }
     }

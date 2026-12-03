@@ -24,6 +24,26 @@ namespace LanDropSetup
 
         public static string DefaultInstallDir()
         {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(UninstallRegPath))
+                {
+                    if (key != null)
+                    {
+                        string prev = key.GetValue("InstallLocation") as string;
+                        if (!string.IsNullOrWhiteSpace(prev))
+                        {
+                            prev = prev.Trim();
+                            if (Directory.Exists(prev))
+                                return prev;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             return Path.Combine(localAppData, AppName);
         }

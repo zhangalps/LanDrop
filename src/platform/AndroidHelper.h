@@ -64,6 +64,7 @@ public:
                                                    const QString &fileName,
                                                    const QString &mediaKind);
     Q_INVOKABLE static void setWindowTransitionsDisabled(QWindow *window, bool disabled);
+    Q_INVOKABLE static void setQuitOnLastWindowClosed(bool quit);
     Q_INVOKABLE QVariantMap captureScreenSnapshot();
     const QImage &lastSnapshotImage() const { return m_screenCapture.lastSnapshotImage(); }
     Q_INVOKABLE QUrl cropScreenshot(const QString &sourcePath,

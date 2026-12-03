@@ -125,6 +125,80 @@ void WindowsScreenCapture::setWindowTransitionsDisabled(QWindow *window, bool di
 #endif
 }
 
+QVariantList WindowsScreenCapture::listVisibleWindows(int screenX, int screenY, int screenW, int screenH, qreal dpr)
+{
+    QVariantList result;
+#ifdef Q_OS_WIN
+    struct EnumCtx {
+        QVariantList *out;
+        DWORD selfPid;
+        int sx;
+        int sy;
+        int sw;
+        int sh;
+        qreal dpr;
+    };
+    EnumCtx ctx{&result, GetCurrentProcessId(), screenX, screenY, screenW, screenH, dpr > 0.0 ? dpr : 1.0};
+
+    EnumWindows([](HWND hwnd, LPARAM lParam) -> BOOL {
+        auto *c = reinterpret_cast<EnumCtx *>(lParam);
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
+
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid == c->selfPid) return TRUE;
+
+        const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if (exStyle & WS_EX_TOOLWINDOW) return TRUE;
+
+        using DwmGetWindowAttributeFn = HRESULT(WINAPI *)(HWND, DWORD, PVOID, DWORD);
+        static auto dwmGet = reinterpret_cast<DwmGetWindowAttributeFn>(
+            QLibrary::resolve(QStringLiteral("dwmapi"), "DwmGetWindowAttribute"));
+
+        if (dwmGet) {
+            DWORD cloaked = 0;
+            if (SUCCEEDED(dwmGet(hwnd, 14 /* DWMWA_CLOAKED */, &cloaked, sizeof(cloaked))) && cloaked != 0) {
+                return TRUE;
+            }
+        }
+
+        wchar_t titleBuf[256] = {};
+        const int len = GetWindowTextW(hwnd, titleBuf, 255);
+        if (len <= 0) return TRUE;
+        const QString title = QString::fromWCharArray(titleBuf, len).trimmed();
+        if (title.isEmpty() || title == QLatin1String("Program Manager")) return TRUE;
+
+        RECT rect{};
+        bool gotRect = false;
+        if (dwmGet && SUCCEEDED(dwmGet(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, &rect, sizeof(rect)))) {
+            gotRect = true;
+        }
+        if (!gotRect && !GetWindowRect(hwnd, &rect)) return TRUE;
+
+        const qreal lx = rect.left / c->dpr - c->sx;
+        const qreal ly = rect.top / c->dpr - c->sy;
+        const qreal lw = (rect.right - rect.left) / c->dpr;
+        const qreal lh = (rect.bottom - rect.top) / c->dpr;
+        if (lw < 48.0 || lh < 48.0) return TRUE;
+
+        const QRectF clipped = QRectF(lx, ly, lw, lh).intersected(QRectF(0, 0, c->sw, c->sh));
+        if (clipped.width() < 48.0 || clipped.height() < 48.0) return TRUE;
+
+        QVariantMap item;
+        item.insert(QStringLiteral("title"), title);
+        item.insert(QStringLiteral("x"), clipped.x());
+        item.insert(QStringLiteral("y"), clipped.y());
+        item.insert(QStringLiteral("width"), clipped.width());
+        item.insert(QStringLiteral("height"), clipped.height());
+        c->out->append(item);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+#else
+    Q_UNUSED(screenX) Q_UNUSED(screenY) Q_UNUSED(screenW) Q_UNUSED(screenH) Q_UNUSED(dpr)
+#endif
+    return result;
+}
+
 QVariantMap WindowsScreenCapture::captureDesktopSnapshot()
 {
     QVariantMap out;

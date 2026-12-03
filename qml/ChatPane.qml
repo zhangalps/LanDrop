@@ -10,6 +10,7 @@ Rectangle {
 
     signal backRequested()
     signal screenshotRequested()
+    signal recordScreenRequested()
     signal ocrRequested(string pathOrUrl)
 
     function appendPastedImage(url) { chatInputBar.appendPendingImageUrl(url) }
@@ -192,6 +193,7 @@ Rectangle {
                 else filePicker.open()
             }
             onScreenshotRequested: chatPane.screenshotRequested()
+            onRecordScreenRequested: chatPane.recordScreenRequested()
             onPreviewImageRequested: function(u) {
                 var str = u.toString()
                 var parts = str.split("/")

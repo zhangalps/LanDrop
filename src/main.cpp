@@ -2,6 +2,7 @@
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
 #include "platform/AndroidHelper.h"
+#include "platform/WindowsScreenRecorder.h"
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -23,6 +24,7 @@ int main(int argc, char *argv[])
 
     landrop::AndroidHelper platformHelper;
     platformHelper.acquireMulticastLock();
+    landrop::WindowsScreenRecorder screenRecorder;
 
     QSettings settings;
     QString localId = settings.value(QStringLiteral("identity/deviceId")).toString();
@@ -113,6 +115,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("transferManager"), &transferManager);
     engine.rootContext()->setContextProperty(QStringLiteral("groupManager"), &groupManager);
     engine.rootContext()->setContextProperty(QStringLiteral("platformHelper"), &platformHelper);
+    engine.rootContext()->setContextProperty(QStringLiteral("screenRecorder"), &screenRecorder);
 
     QObject::connect(
         &engine,

@@ -5,8 +5,11 @@ import QtQuick.Layouts
 Rectangle {
     id: pane
     required property QtObject theme
+    property bool showRailControls: false
 
     signal settingsRequested()
+    signal screenshotRequested()
+    signal recordScreenRequested()
 
     gradient: Gradient {
         GradientStop { position: 0.0; color: theme.pageBg }
@@ -38,10 +41,12 @@ Rectangle {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12; anchors.rightMargin: 10
+                    anchors.leftMargin: pane.showRailControls ? 16 : 12
+                    anchors.rightMargin: 10
                     spacing: 12
 
                     AvatarBadge {
+                        visible: !pane.showRailControls
                         theme: pane.theme
                         size: 40
                         seed: deviceDiscovery.localDeviceId
@@ -77,71 +82,74 @@ Rectangle {
                         }
                     }
 
-                    Button {
-                        id: settingsBtn
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        hoverEnabled: true
-                        onClicked: pane.settingsRequested()
-                        scale: pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 100 } }
+                    RowLayout {
+                        spacing: platformHelper.isAndroid ? 6 : 4
 
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.NoButton
-                            cursorShape: Qt.PointingHandCursor
+                        HeaderIconButton {
+                            theme: pane.theme
+                            visible: !pane.showRailControls && platformHelper.isWindows
+                            iconKind: "screenshot"
+                            tooltipText: qsTr("区域截图 / OCR")
+                            onClicked: pane.screenshotRequested()
                         }
 
-                        background: Rectangle {
-                            radius: 18
-                            color: settingsBtn.hovered ? pane.theme.surfaceBg : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                        HeaderIconButton {
+                            theme: pane.theme
+                            visible: !pane.showRailControls && screenRecorder.supported
+                            iconKind: "record"
+                            tooltipText: qsTr("屏幕录制")
+                            onClicked: pane.recordScreenRequested()
                         }
 
-                        contentItem: Canvas {
-                            id: gearCanvas
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                var cx = width * 0.5
-                                var cy = height * 0.5
-                                ctx.strokeStyle = settingsBtn.hovered ? pane.theme.accent : pane.theme.textBody
-                                ctx.lineWidth = 1.7
-                                ctx.lineCap = "round"
-                                // Outer gear teeth
-                                for (var i = 0; i < 8; ++i) {
-                                    var a = i * Math.PI / 4.0
-                                    ctx.beginPath()
-                                    ctx.moveTo(cx + Math.cos(a) * 6.2, cy + Math.sin(a) * 6.2)
-                                    ctx.lineTo(cx + Math.cos(a) * 8.4, cy + Math.sin(a) * 8.4)
-                                    ctx.stroke()
+                        HeaderIconButton {
+                            id: plusBtn
+                            theme: pane.theme
+                            implicitWidth: platformHelper.isAndroid ? 38 : 32
+                            implicitHeight: platformHelper.isAndroid ? 38 : 32
+                            iconKind: "plus"
+                            tooltipText: qsTr("")
+                            onClicked: {
+                                if (plusMenu.opened) {
+                                    plusMenu.close()
+                                } else {
+                                    var pt = plusBtn.mapToItem(pane, plusBtn.width, plusBtn.height)
+                                    plusMenu.x = Math.max(8, pt.x - plusMenu.width)
+                                    plusMenu.y = pt.y + 8
+                                    plusMenu.open()
                                 }
-                                // Inner ring
-                                ctx.beginPath()
-                                ctx.arc(cx, cy, 5.2, 0, Math.PI * 2)
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.arc(cx, cy, 2.0, 0, Math.PI * 2)
-                                ctx.stroke()
                             }
-                            Connections {
-                                target: pane.theme
-                                function onTextBodyChanged() { gearCanvas.requestPaint() }
-                            }
-                            Connections {
-                                target: settingsBtn
-                                function onHoveredChanged() { gearCanvas.requestPaint() }
-                            }
+                        }
+
+                        HeaderIconButton {
+                            theme: pane.theme
+                            visible: !pane.showRailControls
+                            implicitWidth: platformHelper.isAndroid ? 38 : 32
+                            implicitHeight: platformHelper.isAndroid ? 38 : 32
+                            iconKind: "settings"
+                            tooltipText: qsTr("设置")
+                            onClicked: pane.settingsRequested()
                         }
                     }
                 }
             }
         }
 
+        // Empty State (Centered animated radar when no groups or devices are discovered)
+        DiscoveryEmptyState {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: deviceDiscovery.groupModel.count === 0 && deviceDiscovery.count === 0
+            theme: pane.theme
+            discoverable: deviceDiscovery.discoverable
+            onRescanRequested: deviceDiscovery.refreshNow()
+            onOpenSettingsRequested: pane.settingsRequested()
+        }
+
         // Scrollable Groups + Nearby Devices
         Flickable {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: deviceDiscovery.groupModel.count > 0 || deviceDiscovery.count > 0
             clip: true
             contentWidth: width
             contentHeight: listContent.implicitHeight + 24
@@ -153,19 +161,11 @@ Rectangle {
 
                 // Group Section Header
                 Item {
+                    visible: deviceDiscovery.groupModel.count > 0
                     Layout.fillWidth: true; Layout.preferredHeight: 34
                     RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 14
-                        Text { Layout.fillWidth: true; text: qsTr("群聊"); color: pane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
-                        Button {
-                            text: qsTr("+ 新建群聊"); Layout.preferredHeight: 26; leftPadding: 10; rightPadding: 10
-                            onClicked: createGroupDialog.open()
-                            background: Rectangle { radius: 8; color: parent.hovered ? pane.theme.divider : "transparent" }
-                            contentItem: Text {
-                                text: parent.text; color: pane.theme.accent; font.pixelSize: 12; font.weight: Font.Medium
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            }
-                        }
+                        anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18
+                        Text { Layout.fillWidth: true; text: qsTr("群聊"); color: pane.theme.textMuted; font.pixelSize: 13; font.weight: Font.Medium }
                     }
                 }
 
@@ -174,7 +174,7 @@ Rectangle {
                     delegate: DeviceListCard {
                         readonly property bool isJoining: groupManager.joiningGroupId === model.groupId
                         Layout.fillWidth: true
-                        Layout.leftMargin: 16; Layout.rightMargin: 16
+                        Layout.leftMargin: 14; Layout.rightMargin: 14
                         Layout.topMargin: 4; Layout.bottomMargin: 6
                         theme: pane.theme
                         isGroup: true
@@ -207,21 +207,13 @@ Rectangle {
 
                 // Nearby Devices Section Header
                 Item {
+                    visible: deviceDiscovery.count > 0
                     Layout.fillWidth: true
                     Layout.topMargin: deviceDiscovery.groupModel.count > 0 ? 8 : 0
                     Layout.preferredHeight: 34
                     RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 14
-                        Text { Layout.fillWidth: true; text: qsTr("附近设备"); color: pane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
-                        Button {
-                            text: qsTr("手动连接"); Layout.preferredHeight: 26; leftPadding: 10; rightPadding: 10
-                            onClicked: directConnectDialog.open()
-                            background: Rectangle { radius: 8; color: parent.hovered ? pane.theme.divider : "transparent" }
-                            contentItem: Text {
-                                text: parent.text; color: pane.theme.accent; font.pixelSize: 12; font.weight: Font.Medium
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            }
-                        }
+                        anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18
+                        Text { Layout.fillWidth: true; text: qsTr("附近设备"); color: pane.theme.textMuted; font.pixelSize: 13; font.weight: Font.Medium }
                     }
                 }
 
@@ -229,7 +221,7 @@ Rectangle {
                     model: deviceDiscovery
                     delegate: DeviceListCard {
                         Layout.fillWidth: true
-                        Layout.leftMargin: 16; Layout.rightMargin: 16
+                        Layout.leftMargin: 14; Layout.rightMargin: 14
                         Layout.topMargin: 4; Layout.bottomMargin: 6
                         theme: pane.theme
                         isGroup: false
@@ -255,6 +247,13 @@ Rectangle {
         }
     }
 
+    PlusActionMenu {
+        id: plusMenu
+        parent: pane
+        theme: pane.theme
+        onCreateGroupRequested: createGroupDialog.open()
+        onDirectConnectRequested: directConnectDialog.open()
+    }
     CreateGroupDialog { id: createGroupDialog; theme: pane.theme }
     JoinPinDialog { id: joinPinDialog; theme: pane.theme }
     DirectConnectDialog { id: directConnectDialog; theme: pane.theme }

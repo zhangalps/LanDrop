@@ -336,6 +336,11 @@ void AndroidHelper::setWindowTransitionsDisabled(QWindow *window, bool disabled)
     WindowsScreenCapture::setWindowTransitionsDisabled(window, disabled);
 }
 
+void AndroidHelper::setQuitOnLastWindowClosed(bool quit)
+{
+    QGuiApplication::setQuitOnLastWindowClosed(quit);
+}
+
 QVariantMap AndroidHelper::captureScreenSnapshot()
 {
     return m_screenCapture.captureDesktopSnapshot();
