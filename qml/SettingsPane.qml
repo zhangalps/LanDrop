@@ -7,6 +7,7 @@ Rectangle {
     required property QtObject theme
 
     signal backRequested()
+    signal toastRequested(string message)
 
     gradient: Gradient {
         GradientStop { position: 0.0; color: settingsPane.theme.pageBg }
@@ -293,6 +294,14 @@ Rectangle {
                             }
                         }
                     }
+                }
+
+                // Section 2b: Local AI (Ollama OCR & Translation, Windows)
+                SettingsAiSection {
+                    visible: platformHelper.isWindows
+                    Layout.fillWidth: true
+                    theme: settingsPane.theme
+                    onToastRequested: function(msg) { settingsPane.toastRequested(msg) }
                 }
 
                 // Section 3: About

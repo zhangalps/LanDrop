@@ -11,6 +11,7 @@ Dialog {
     property string errorText: ""
 
     signal insertTextRequested(string text)
+    signal translateRequested(string text)
     signal toastRequested(string message)
 
     parent: Overlay.overlay
@@ -127,6 +128,26 @@ Dialog {
                     platformHelper.copyToClipboard(resultArea.text)
                     dlg.toastRequested(qsTr("已复制识别文字"))
                     dlg.close()
+                }
+                background: Rectangle {
+                    radius: 12
+                    color: !parent.enabled ? dlg.theme.divider : (parent.hovered ? dlg.theme.accentSoft : dlg.theme.inputBg)
+                }
+                contentItem: Text {
+                    text: parent.text; color: parent.enabled ? dlg.theme.accent : dlg.theme.textMuted
+                    font.pixelSize: 13; font.weight: Font.Medium
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Button {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 38
+                enabled: !dlg.loading && resultArea.text.trim().length > 0
+                text: qsTr("翻译")
+                onClicked: {
+                    dlg.close()
+                    dlg.translateRequested(resultArea.text)
                 }
                 background: Rectangle {
                     radius: 12

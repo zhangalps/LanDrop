@@ -76,6 +76,23 @@ Button {
                 ctx.beginPath()
                 ctx.arc(cx, cy, 3.0, 0, Math.PI * 2)
                 ctx.fill()
+            } else if (btn.iconKind === "ocr") {
+                ctx.beginPath()
+                ctx.roundedRect(cx - 5.6, cy - 6.8, 11.2, 13.6, 2.0, 2.0)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.moveTo(cx - 3.0, cy - 2.6); ctx.lineTo(cx + 3.0, cy - 2.6)
+                ctx.moveTo(cx - 3.0, cy + 0.4); ctx.lineTo(cx + 3.0, cy + 0.4)
+                ctx.moveTo(cx - 3.0, cy + 3.4); ctx.lineTo(cx + 1.2, cy + 3.4)
+                ctx.stroke()
+            } else if (btn.iconKind === "translate") {
+                ctx.font = "bold 11px sans-serif"
+                ctx.textAlign = "center"
+                ctx.textBaseline = "middle"
+                ctx.fillText("译", cx - 0.2, cy + 0.6)
+                ctx.beginPath()
+                ctx.roundedRect(cx - 6.8, cy - 6.8, 13.6, 13.6, 3.2, 3.2)
+                ctx.stroke()
             } else {
                 for (var i = 0; i < 8; ++i) {
                     var a = i * Math.PI / 4.0

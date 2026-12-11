@@ -3,6 +3,7 @@
 #include "core/Protocol.h"
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
+#include "platform/AiAssistantController.h"
 #include "platform/AndroidHelper.h"
 #include "platform/ClipboardBridge.h"
 #include "platform/WindowsScreenCapture.h"
@@ -477,6 +478,99 @@ private slots:
             }
         }
 #endif
+    }
+
+    void testOllamaClientAndAiController()
+    {
+        QTemporaryDir outDir;
+        QVERIFY(outDir.isValid());
+
+        AiAssistantController ai;
+        QCOMPARE(ai.ocrEngine(), QStringLiteral("system"));
+        QCOMPARE(ai.ocrModel(), QStringLiteral("longwayxu/xiaomi-ocr-0:bf16"));
+        QCOMPARE(ai.translateModel(), QStringLiteral("qwen2.5:3b"));
+        QCOMPARE(ai.translateHotkey(), QStringLiteral("Ctrl+Alt+T"));
+        QCOMPARE(ai.screenshotHotkey(), QStringLiteral("Ctrl+Alt+A"));
+
+        // Verify custom hotkey updates and duplicate conflict guard
+        QSignalSpy conflictSpy(&ai, &AiAssistantController::hotkeyConflict);
+        ai.setTranslateHotkey(ai.screenshotHotkey());
+        QCOMPARE(conflictSpy.count(), 1);
+        QCOMPARE(ai.translateHotkey(), QStringLiteral("Ctrl+Alt+T"));
+
+        // Verify per-model profiles are isolated across models
+        const QVariantMap pOcr = ai.getModelProfile(QStringLiteral("longwayxu/xiaomi-ocr-0:bf16"), QStringLiteral("ocr"));
+        const QVariantMap pTr = ai.getModelProfile(QStringLiteral("qwen2.5:3b"), QStringLiteral("translate"));
+        QCOMPARE(pOcr.value(QStringLiteral("temperature")).toDouble(), 0.0);
+        QCOMPARE(pTr.value(QStringLiteral("temperature")).toDouble(), 0.1);
+        ai.saveModelProfile(QStringLiteral("custom_test_model"),
+                            {{QStringLiteral("temperature"), 0.42}, {QStringLiteral("topP"), 0.77}});
+        QCOMPARE(ai.getModelProfile(QStringLiteral("custom_test_model")).value(QStringLiteral("temperature")).toDouble(), 0.42);
+        QCOMPARE(ai.getModelProfile(QStringLiteral("qwen2.5:3b"), QStringLiteral("translate")).value(QStringLiteral("temperature")).toDouble(), 0.1);
+        ai.resetModelProfile(QStringLiteral("custom_test_model"));
+
+        QSignalSpy modelsSpy(&ai, &AiAssistantController::modelsRefreshed);
+        QSignalSpy feedbackSpy(&ai, &AiAssistantController::modelRefreshFeedback);
+        ai.refreshModels();
+        QTRY_VERIFY_WITH_TIMEOUT(modelsSpy.count() >= 1 && feedbackSpy.count() >= 1, 8000);
+        if (!modelsSpy.last().at(0).toBool()) {
+            QVERIFY(!feedbackSpy.last().at(0).toBool());
+            QVERIFY(!feedbackSpy.last().at(2).toString().isEmpty());
+            QSKIP("Local Ollama service not reachable in this test run");
+        }
+        QVERIFY(feedbackSpy.last().at(0).toBool());
+        QVERIFY(feedbackSpy.last().at(1).toInt() >= 2);
+        QVERIFY(!feedbackSpy.last().at(2).toString().isEmpty());
+
+        const QStringList models = ai.availableModels();
+        QVERIFY(models.contains(QStringLiteral("qwen2.5:3b")));
+        QVERIFY(models.contains(QStringLiteral("longwayxu/xiaomi-ocr-0:bf16")));
+
+        // 1. Live EN->ZH translation via qwen2.5:3b (including code identifier with ::)
+        QSignalSpy trSpy(&ai, &AiAssistantController::translationFinished);
+        ai.translateText(QStringLiteral("TransferManager::"), QStringLiteral("en2zh"));
+        QTRY_VERIFY_WITH_TIMEOUT(trSpy.count() == 1, 120000);
+        QVERIFY(trSpy.first().at(0).toBool());
+        const QString trOut = trSpy.first().at(1).toString().trimmed();
+        QVERIFY(!trOut.isEmpty());
+        QVERIFY(trOut != QStringLiteral("TransferManager::"));
+
+        // 2. Live Image -> Markdown OCR via longwayxu/xiaomi-ocr-0:bf16
+        const QString imgPath = outDir.filePath(QStringLiteral("ocr_sample.png"));
+        QImage img(480, 140, QImage::Format_ARGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        p.setPen(Qt::black);
+        p.setFont(QFont(QStringLiteral("Segoe UI"), 24, QFont::Bold));
+        p.drawText(img.rect(), Qt::AlignCenter, QStringLiteral("Lanora 2026"));
+        p.end();
+        QVERIFY(img.save(imgPath, "PNG"));
+
+        const QString prevOutDir = ai.ocrOutputDir();
+        ai.setOcrOutputDir(outDir.path());
+        QSignalSpy docSpy(&ai, &AiAssistantController::documentOcrFinished);
+        ai.processDocumentOcr(QUrl::fromLocalFile(imgPath));
+        QTRY_VERIFY_WITH_TIMEOUT(docSpy.count() == 1, 120000);
+        ai.setOcrOutputDir(prevOutDir);
+
+        QVERIFY(docSpy.first().at(0).toBool());
+        const QString mdPath = docSpy.first().at(1).toString();
+        const QString mdText = docSpy.first().at(2).toString();
+        QVERIFY(QFile::exists(mdPath));
+        QVERIFY(mdPath.endsWith(QStringLiteral(".md")));
+        QVERIFY(!mdText.trimmed().isEmpty());
+
+        // 3. Test buttons: verify testTranslateModel and testOcrModel emit modelTestFinished
+        QSignalSpy testSpy(&ai, &AiAssistantController::modelTestFinished);
+        ai.testTranslateModel();
+        QTRY_VERIFY_WITH_TIMEOUT(testSpy.count() >= 1, 120000);
+        QCOMPARE(testSpy.last().at(0).toString(), QStringLiteral("translate"));
+        QVERIFY(testSpy.last().at(2).toBool());
+
+        ai.testOcrModel();
+        QTRY_VERIFY_WITH_TIMEOUT(testSpy.count() >= 2, 120000);
+        QCOMPARE(testSpy.last().at(0).toString(), QStringLiteral("ocr"));
+        QVERIFY(testSpy.last().at(2).toBool());
     }
 };
 

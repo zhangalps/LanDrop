@@ -4,11 +4,13 @@ import QtQuick.Layouts
 Rectangle {
     id: rail
     required property QtObject theme
-    property bool settingsOpen: false
+    property string activeTab: "chat" // "chat" | "ocr" | "translate" | "settings"
 
     signal devicesRequested()
     signal screenshotRequested()
     signal recordScreenRequested()
+    signal docOcrRequested()
+    signal translateRequested()
     signal settingsRequested()
 
     color: rail.theme.surfaceElevated
@@ -44,7 +46,7 @@ Rectangle {
             implicitWidth: 36; implicitHeight: 36
             theme: rail.theme
             iconKind: "devices"
-            active: !rail.settingsOpen
+            active: rail.activeTab === "chat"
             tooltipText: qsTr("设备与群聊")
             onClicked: rail.devicesRequested()
         }
@@ -69,6 +71,28 @@ Rectangle {
             onClicked: rail.recordScreenRequested()
         }
 
+        HeaderIconButton {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 36; implicitHeight: 36
+            visible: platformHelper.isWindows
+            theme: rail.theme
+            iconKind: "ocr"
+            active: rail.activeTab === "ocr"
+            tooltipText: qsTr("文档 / 图片 OCR")
+            onClicked: rail.docOcrRequested()
+        }
+
+        HeaderIconButton {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 36; implicitHeight: 36
+            visible: platformHelper.isWindows
+            theme: rail.theme
+            iconKind: "translate"
+            active: rail.activeTab === "translate"
+            tooltipText: qsTr("中英翻译 (Ctrl+Alt+T)")
+            onClicked: rail.translateRequested()
+        }
+
         Item { Layout.fillHeight: true }
 
         HeaderIconButton {
@@ -76,7 +100,7 @@ Rectangle {
             implicitWidth: 36; implicitHeight: 36
             theme: rail.theme
             iconKind: "settings"
-            active: rail.settingsOpen
+            active: rail.activeTab === "settings"
             tooltipText: qsTr("设置")
             onClicked: rail.settingsRequested()
         }

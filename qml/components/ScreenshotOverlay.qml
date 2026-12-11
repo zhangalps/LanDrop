@@ -28,6 +28,7 @@ Window {
 
     signal imageCaptured(url croppedUrl)
     signal ocrRequested(url croppedUrl)
+    signal translateRequested(url croppedUrl)
     signal copiedToClipboard()
     signal cancelled()
 
@@ -190,6 +191,26 @@ Window {
                         var u = overlay.cropCurrentSelection()
                         overlay.dismiss()
                         if (u.toString().length > 0) overlay.ocrRequested(u)
+                        else overlay.cancelled()
+                    }
+                    background: Rectangle {
+                        radius: 10
+                        color: parent.hovered ? overlay.theme.accentSoft : overlay.theme.inputBg
+                    }
+                    contentItem: Text {
+                        text: parent.text; color: overlay.theme.accent; font.pixelSize: 12; font.weight: Font.Medium
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Button {
+                    text: qsTr("截图翻译")
+                    Layout.preferredHeight: 30
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: {
+                        var u = overlay.cropCurrentSelection()
+                        overlay.dismiss()
+                        if (u.toString().length > 0) overlay.translateRequested(u)
                         else overlay.cancelled()
                     }
                     background: Rectangle {

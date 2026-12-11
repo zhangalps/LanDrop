@@ -17,7 +17,7 @@ ApplicationWindow {
                                       ? false
                                       : (Application.styleHints.colorScheme === Qt.Dark))
     readonly property bool isWide: width >= 760
-    property bool desktopSettingsOpen: false
+    property string desktopTab: "chat" // "chat" | "ocr" | "translate" | "settings"
 
     Theme {
         id: appTheme
@@ -30,8 +30,8 @@ ApplicationWindow {
         if (incomingDialog.visible || incomingGroupJoinDialog.visible) {
             return true
         }
-        if (root.isWide && root.desktopSettingsOpen) {
-            root.desktopSettingsOpen = false
+        if (root.isWide && root.desktopTab !== "chat") {
+            root.desktopTab = "chat"
             return true
         }
         if (!root.isWide && mobileStack.depth > 1) {
@@ -91,7 +91,23 @@ ApplicationWindow {
             }
         }
         function onOcrCompleted(success, text, error) {
-            ocrResultDialog.showResult(success, text, error)
+            root.handleOcrResult(success, text, error)
+        }
+    }
+
+    Connections {
+        target: aiAssistant
+        function onScreenshotOcrFinished(ok, text, error) {
+            root.handleOcrResult(ok, text, error)
+        }
+        function onGlobalSelectionTranslateRequested(selectedText) {
+            if (!root.visible) root.visible = true
+            root.raise()
+            root.requestActivate()
+            translateDialog.openWithText(selectedText)
+        }
+        function onGlobalScreenshotRequested() {
+            root.startWindowsScreenshot(false)
         }
     }
 
@@ -100,8 +116,37 @@ ApplicationWindow {
     }
 
     property bool screenshotFromChat: false
+    property bool screenshotTranslateMode: false
+
+    function runImageOcr(url, forTranslate) {
+        root.screenshotTranslateMode = (forTranslate === true)
+        if (!root.screenshotTranslateMode) {
+            ocrResultDialog.openLoading()
+        } else {
+            toastBanner.show(qsTr("正在识别截图文字并翻译..."))
+        }
+        if (aiAssistant.ocrEngine === "ollama") {
+            aiAssistant.recognizeScreenshotWithOllama(url)
+        } else {
+            platformHelper.recognizeImageText(url.toString())
+        }
+    }
+
+    function handleOcrResult(success, text, error) {
+        if (root.screenshotTranslateMode) {
+            root.screenshotTranslateMode = false
+            if (success && text.trim().length > 0) {
+                translateDialog.openWithText(text)
+            } else {
+                toastBanner.show(error && error.length > 0 ? error : qsTr("未识别到可翻译文字"))
+            }
+            return
+        }
+        ocrResultDialog.showResult(success, text, error)
+    }
 
     function startWindowsScreenshot(fromChat) {
+        if (!platformHelper.isWindows) return
         root.screenshotFromChat = (fromChat === true)
         platformHelper.setQuitOnLastWindowClosed(false)
         platformHelper.setWindowTransitionsDisabled(root, true)
@@ -127,11 +172,13 @@ ApplicationWindow {
             Layout.preferredWidth: 52
             Layout.fillHeight: true
             theme: appTheme
-            settingsOpen: root.desktopSettingsOpen
-            onDevicesRequested: root.desktopSettingsOpen = false
+            activeTab: root.desktopTab
+            onDevicesRequested: root.desktopTab = "chat"
             onScreenshotRequested: root.startWindowsScreenshot(false)
             onRecordScreenRequested: recordCoordinator.start(false)
-            onSettingsRequested: root.desktopSettingsOpen = !root.desktopSettingsOpen
+            onDocOcrRequested: root.desktopTab = (root.desktopTab === "ocr" ? "chat" : "ocr")
+            onTranslateRequested: root.desktopTab = (root.desktopTab === "translate" ? "chat" : "translate")
+            onSettingsRequested: root.desktopTab = (root.desktopTab === "settings" ? "chat" : "settings")
         }
 
         Rectangle {
@@ -147,13 +194,14 @@ ApplicationWindow {
             RowLayout {
                 anchors.fill: parent
                 spacing: 0
+                visible: root.desktopTab === "chat"
 
                 DeviceListPane {
                     Layout.preferredWidth: 268
                     Layout.fillHeight: true
                     theme: appTheme
                     showRailControls: true
-                    onSettingsRequested: root.desktopSettingsOpen = true
+                    onSettingsRequested: root.desktopTab = "settings"
                     onScreenshotRequested: root.startWindowsScreenshot(false)
                     onRecordScreenRequested: recordCoordinator.start(false)
                 }
@@ -180,16 +228,37 @@ ApplicationWindow {
                 }
             }
 
+            DocumentOcrPane {
+                id: desktopOcrPane
+                anchors.fill: parent
+                theme: appTheme
+                visible: root.desktopTab === "ocr"
+                onTranslateTextRequested: function(txt) {
+                    root.desktopTab = "translate"
+                    desktopTranslatePane.openWithText(txt)
+                }
+                onToastRequested: function(msg) { toastBanner.show(msg) }
+            }
+
+            TranslatePane {
+                id: desktopTranslatePane
+                anchors.fill: parent
+                theme: appTheme
+                visible: root.desktopTab === "translate"
+                onToastRequested: function(msg) { toastBanner.show(msg) }
+            }
+
             SettingsPane {
                 id: desktopSettingsPane
                 anchors.fill: parent
                 theme: appTheme
                 visible: opacity > 0.01
-                opacity: root.desktopSettingsOpen ? 1.0 : 0.0
-                x: root.desktopSettingsOpen ? 0 : 28
+                opacity: root.desktopTab === "settings" ? 1.0 : 0.0
+                x: root.desktopTab === "settings" ? 0 : 28
                 Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
                 Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                onBackRequested: root.desktopSettingsOpen = false
+                onBackRequested: root.desktopTab = "chat"
+                onToastRequested: function(msg) { toastBanner.show(msg) }
             }
         }
     }
@@ -247,6 +316,7 @@ ApplicationWindow {
             onBackRequested: {
                 if (mobileStack.depth > 1) mobileStack.pop()
             }
+            onToastRequested: function(msg) { toastBanner.show(msg) }
         }
     }
 
@@ -360,8 +430,11 @@ ApplicationWindow {
         onOcrRequested: function(url) {
             root.restoreWindowAfterScreenshot()
             ocrResultDialog.canInsertToInput = root.screenshotFromChat
-            ocrResultDialog.openLoading()
-            platformHelper.recognizeImageText(url.toString())
+            root.runImageOcr(url, false)
+        }
+        onTranslateRequested: function(url) {
+            root.restoreWindowAfterScreenshot()
+            root.runImageOcr(url, true)
         }
         onCopiedToClipboard: {
             root.restoreWindowAfterScreenshot()
@@ -377,6 +450,15 @@ ApplicationWindow {
             var pane = root.activeChatPaneItem()
             if (pane && pane.insertInputText) pane.insertInputText(txt)
         }
+        onTranslateRequested: function(txt) {
+            translateDialog.openWithText(txt)
+        }
+        onToastRequested: function(msg) { toastBanner.show(msg) }
+    }
+
+    TranslateDialog {
+        id: translateDialog
+        theme: appTheme
         onToastRequested: function(msg) { toastBanner.show(msg) }
     }
 

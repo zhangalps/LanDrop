@@ -56,6 +56,16 @@ set(LANDROP_CORE_SOURCES
     src/platform/ClipboardBridge.cpp
     src/platform/WindowsScreenCapture.h
     src/platform/WindowsScreenCapture.cpp
+    src/platform/OllamaClient.h
+    src/platform/OllamaClient.cpp
+    src/platform/AiModelProfileStore.h
+    src/platform/AiModelProfileStore.cpp
+    src/platform/PdfPageRenderer.h
+    src/platform/PdfPageRenderer.cpp
+    src/platform/GlobalHotkeyWatcher.h
+    src/platform/GlobalHotkeyWatcher.cpp
+    src/platform/AiAssistantController.h
+    src/platform/AiAssistantController.cpp
     src/platform/DxgiScreenGrabber.h
     src/platform/DxgiScreenGrabber.cpp
     src/platform/FfmpegPipeEncoder.h
@@ -115,6 +125,8 @@ set(LANDROP_QML_FILES
     qml/DeviceListPane.qml
     qml/ChatPane.qml
     qml/SettingsPane.qml
+    qml/DocumentOcrPane.qml
+    qml/TranslatePane.qml
     qml/components/AvatarBadge.qml
     qml/components/DesktopSidebarRail.qml
     qml/components/HeaderIconButton.qml
@@ -127,6 +139,9 @@ set(LANDROP_QML_FILES
     qml/components/PendingImagePreview.qml
     qml/components/SettingsIdentityCard.qml
     qml/components/SettingsRecordingSection.qml
+    qml/components/HotkeyRecorderButton.qml
+    qml/components/ModelSelectCombo.qml
+    qml/components/SettingsAiSection.qml
     qml/components/QuickActionTile.qml
     qml/components/DiscoveryEmptyState.qml
     qml/components/ScreenshotOverlay.qml
@@ -144,6 +159,8 @@ set(LANDROP_QML_FILES
     qml/dialogs/DirectConnectDialog.qml
     qml/dialogs/GroupMembersDialog.qml
     qml/dialogs/OcrResultDialog.qml
+    qml/dialogs/TranslateDialog.qml
+    qml/dialogs/AdvancedAiDialog.qml
     qml/dialogs/RecordingSaveDialog.qml
 )
 
