@@ -31,7 +31,8 @@ public:
                          const QString &requestId);
     void translateText(const QString &model,
                        const QString &text,
-                       const QString &direction,
+                       const QString &sourceLang,
+                       const QString &targetLang,
                        const AiModelProfile &profile,
                        const QString &requestId);
 

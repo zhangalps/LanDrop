@@ -19,6 +19,8 @@
 #include <QSysInfo>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace landrop {
 
 namespace {
@@ -44,6 +46,20 @@ bool isVirtualInterface(const QNetworkInterface &iface)
         QStringLiteral("loopback"), QStringLiteral("npcap"), QStringLiteral("virtual")
     };
     for (const QString &kw : kVirtualKeywords) {
+        if (name.contains(kw)) return true;
+    }
+    return false;
+}
+
+bool isWifiInterface(const QNetworkInterface &iface)
+{
+    if (iface.type() == QNetworkInterface::Wifi) return true;
+    const QString name = (iface.humanReadableName() + QLatin1Char(' ') + iface.name()).toLower();
+    static const QStringList kWifiKeywords = {
+        QStringLiteral("wi-fi"), QStringLiteral("wifi"), QStringLiteral("wlan"),
+        QStringLiteral("wireless"), QStringLiteral("无线")
+    };
+    for (const QString &kw : kWifiKeywords) {
         if (name.contains(kw)) return true;
     }
     return false;
@@ -98,11 +114,103 @@ QString AndroidHelper::localDeviceName()
     return QStringLiteral("Lanora Device");
 }
 
+QVariantList AndroidHelper::availableNetworkInterfaces()
+{
+    struct NicCandidate {
+        int rank = 99;
+        QVariantMap map;
+    };
+    QList<NicCandidate> candidates;
+
+    for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+        const auto flags = iface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp)
+            || !flags.testFlag(QNetworkInterface::IsRunning)
+            || flags.testFlag(QNetworkInterface::IsLoopBack)) {
+            continue;
+        }
+        const bool isVirt = isVirtualInterface(iface);
+        const bool isWifi = !isVirt && isWifiInterface(iface);
+        for (const QNetworkAddressEntry &entry : iface.addressEntries()) {
+            const QHostAddress ip = entry.ip();
+            if (ip.protocol() != QAbstractSocket::IPv4Protocol) continue;
+            const QString ipStr = ip.toString();
+            const QString dispName = iface.humanReadableName().trimmed().isEmpty()
+                ? iface.name() : iface.humanReadableName().trimmed();
+            QString tag;
+            if (isWifi) tag = QStringLiteral(" (Wi-Fi)");
+            else if (isVirt) tag = QStringLiteral(" (虚拟网卡)");
+
+            int rank = 3;
+            if (isWifi && isPrivateLanIpv4(ip)) rank = 0;
+            else if (!isVirt && isPrivateLanIpv4(ip)) rank = 1;
+            else if (!isVirt) rank = 2;
+
+            QVariantMap m;
+            m.insert(QStringLiteral("id"), iface.name());
+            m.insert(QStringLiteral("name"), dispName);
+            m.insert(QStringLiteral("ip"), ipStr);
+            m.insert(QStringLiteral("broadcast"), entry.broadcast().isNull() ? QString() : entry.broadcast().toString());
+            m.insert(QStringLiteral("isWifi"), isWifi);
+            m.insert(QStringLiteral("isVirtual"), isVirt);
+            m.insert(QStringLiteral("label"), QStringLiteral("%1 · %2%3").arg(dispName, ipStr, tag));
+            candidates.append({rank, m});
+            break; // One primary IPv4 entry per interface keeps the picker clean.
+        }
+    }
+
+    std::sort(candidates.begin(), candidates.end(), [](const NicCandidate &a, const NicCandidate &b) {
+        return a.rank < b.rank;
+    });
+
+    QVariantList result;
+    const QString autoIp = localIpAddress(QString());
+    QVariantMap autoEntry;
+    autoEntry.insert(QStringLiteral("id"), QString());
+    autoEntry.insert(QStringLiteral("name"), QStringLiteral("自动 (优先 Wi-Fi)"));
+    autoEntry.insert(QStringLiteral("ip"), autoIp);
+    autoEntry.insert(QStringLiteral("label"), autoIp.isEmpty()
+        ? QStringLiteral("自动 (优先 Wi-Fi)")
+        : QStringLiteral("自动 (优先 Wi-Fi · %1)").arg(autoIp));
+    result.append(autoEntry);
+
+    for (const NicCandidate &c : std::as_const(candidates)) {
+        result.append(c.map);
+    }
+    return result;
+}
+
 QString AndroidHelper::localIpAddress()
 {
+    const QString pref = QSettings(QStringLiteral("Lanora"), QStringLiteral("Lanora"))
+        .value(QStringLiteral("network/selectedInterfaceId")).toString().trimmed();
+    return localIpAddress(pref);
+}
+
+QString AndroidHelper::localIpAddress(const QString &preferredInterfaceId)
+{
+    const QString pref = preferredInterfaceId.trimmed();
+    if (!pref.isEmpty()) {
+        for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+            const auto flags = iface.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp)
+                || !flags.testFlag(QNetworkInterface::IsRunning)
+                || flags.testFlag(QNetworkInterface::IsLoopBack)) {
+                continue;
+            }
+            if (iface.name() != pref) continue;
+            for (const QNetworkAddressEntry &entry : iface.addressEntries()) {
+                if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol) {
+                    return entry.ip().toString();
+                }
+            }
+        }
+    }
+
     const QString wifiIp = AndroidNetworkBridge::wifiIpAddress();
     if (!wifiIp.isEmpty()) return wifiIp;
 
+    QString bestWifiIp;
     QString bestLanIp;
     QString virtualLanIp;
     QString fallbackIp;
@@ -115,17 +223,20 @@ QString AndroidHelper::localIpAddress()
             continue;
         }
         const bool isVirt = isVirtualInterface(iface);
+        const bool isWifi = !isVirt && isWifiInterface(iface);
         for (const QNetworkAddressEntry &entry : iface.addressEntries()) {
             const QHostAddress ip = entry.ip();
             if (ip.protocol() != QAbstractSocket::IPv4Protocol) continue;
             if (isPrivateLanIpv4(ip)) {
-                if (!isVirt && bestLanIp.isEmpty()) bestLanIp = ip.toString();
+                if (isWifi && bestWifiIp.isEmpty()) bestWifiIp = ip.toString();
+                else if (!isVirt && bestLanIp.isEmpty()) bestLanIp = ip.toString();
                 else if (isVirt && virtualLanIp.isEmpty()) virtualLanIp = ip.toString();
             } else if (!isVirt && fallbackIp.isEmpty()) {
                 fallbackIp = ip.toString();
             }
         }
     }
+    if (!bestWifiIp.isEmpty()) return bestWifiIp;
     if (!bestLanIp.isEmpty()) return bestLanIp;
     if (!virtualLanIp.isEmpty()) return virtualLanIp;
     return fallbackIp;

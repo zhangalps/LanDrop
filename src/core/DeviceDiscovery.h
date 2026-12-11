@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QTimer>
 #include <QUdpSocket>
+#include <QVariantList>
 #include <QVector>
 
 namespace landrop {
@@ -29,6 +30,8 @@ class DeviceDiscovery : public QAbstractListModel
     Q_PROPERTY(QString localDeviceName READ localDeviceName NOTIFY localDeviceNameChanged)
     Q_PROPERTY(QString defaultDeviceName READ defaultDeviceName CONSTANT)
     Q_PROPERTY(QString localIpAddress READ localIpAddress NOTIFY localIpAddressChanged)
+    Q_PROPERTY(QString selectedInterfaceId READ selectedInterfaceId WRITE setSelectedInterfaceId NOTIFY selectedInterfaceChanged)
+    Q_PROPERTY(QVariantList networkInterfaces READ networkInterfaces NOTIFY networkInterfacesChanged)
     Q_PROPERTY(bool online READ isOnline NOTIFY onlineChanged)
     Q_PROPERTY(bool discoverable READ isDiscoverable WRITE setDiscoverable NOTIFY discoverableChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
@@ -60,6 +63,8 @@ public:
     QString localDeviceName() const { return m_localDeviceName; }
     QString defaultDeviceName() const { return m_defaultDeviceName; }
     QString localIpAddress() const { return m_localIpAddress; }
+    QString selectedInterfaceId() const { return m_selectedInterfaceId; }
+    QVariantList networkInterfaces() const { return m_networkInterfaces; }
     bool isOnline() const { return m_online && m_discoverable; }
     bool isDiscoverable() const { return m_discoverable; }
     NearbyGroupModel *groupModel() { return &m_groupModel; }
@@ -67,6 +72,8 @@ public:
     Q_INVOKABLE void setLocalDeviceName(const QString &name);
     Q_INVOKABLE void resetLocalDeviceName();
     Q_INVOKABLE void setDiscoverable(bool enabled);
+    Q_INVOKABLE void setSelectedInterfaceId(const QString &ifaceId);
+    Q_INVOKABLE void refreshNetworkInterfaces();
 
     void setHostedGroups(const QJsonArray &groups);
     void start(quint16 discoveryPort = kDiscoveryPort);
@@ -82,6 +89,8 @@ public slots:
 signals:
     void localDeviceNameChanged(const QString &newName);
     void localIpAddressChanged();
+    void selectedInterfaceChanged();
+    void networkInterfacesChanged();
     void onlineChanged();
     void discoverableChanged();
     void countChanged();
@@ -107,6 +116,8 @@ private:
     QString m_defaultDeviceName;
     QString m_localPlatform;
     QString m_localIpAddress;
+    QString m_selectedInterfaceId;
+    QVariantList m_networkInterfaces;
     quint16 m_tcpPort = 0;
     quint16 m_discoveryPort = kDiscoveryPort;
     bool m_online = false;

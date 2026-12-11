@@ -135,7 +135,73 @@ ColumnLayout {
 
             Rectangle { Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; height: 1; color: section.theme.divider }
 
-            // 3. OCR Markdown Output Dir
+            // 3. Supported Translation Languages
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: langRowCol.implicitHeight + 24
+                ColumnLayout {
+                    id: langRowCol
+                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; anchors.topMargin: 12; anchors.bottomMargin: 12
+                    spacing: 8
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Text { text: qsTr("支持的翻译语言"); color: section.theme.textPrimary; font.pixelSize: 14; font.weight: Font.Medium; Layout.fillWidth: true }
+                        TextField {
+                            id: newLangField
+                            Layout.preferredWidth: 130; Layout.preferredHeight: 30
+                            placeholderText: qsTr("添加语言，如 日文")
+                            placeholderTextColor: section.theme.textMuted
+                            color: section.theme.textPrimary; font.pixelSize: 12
+                            verticalAlignment: TextInput.AlignVCenter
+                            onAccepted: addLangBtn.clicked()
+                            background: Rectangle { radius: 8; color: section.theme.inputBg; border.width: 1; border.color: section.theme.divider }
+                        }
+                        Button {
+                            id: addLangBtn
+                            text: qsTr("添加")
+                            enabled: newLangField.text.trim().length > 0
+                            Layout.preferredHeight: 30; leftPadding: 10; rightPadding: 10
+                            onClicked: {
+                                aiAssistant.addSupportedLanguage(newLangField.text)
+                                newLangField.clear()
+                            }
+                            background: Rectangle { radius: 8; color: parent.enabled ? (parent.hovered ? section.theme.accentSoft : section.theme.inputBg) : section.theme.divider }
+                            contentItem: Text { text: parent.text; color: parent.enabled ? section.theme.accent : section.theme.textMuted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: aiAssistant.supportedLanguages
+                            delegate: Rectangle {
+                                height: 26
+                                width: chipRow.implicitWidth + 16
+                                radius: 13
+                                color: section.theme.inputBg
+                                border.width: 1; border.color: section.theme.divider
+                                Row {
+                                    id: chipRow
+                                    anchors.centerIn: parent; spacing: 6
+                                    Text { text: modelData; color: section.theme.textPrimary; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                                    Text {
+                                        visible: aiAssistant.supportedLanguages.length > 2
+                                        text: "×"; color: section.theme.textMuted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter
+                                        MouseArea {
+                                            anchors.fill: parent; anchors.margins: -4
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: aiAssistant.removeSupportedLanguage(modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; height: 1; color: section.theme.divider }
+
+            // 4. OCR Markdown Output Dir
             Item {
                 Layout.fillWidth: true; Layout.preferredHeight: 66
                 RowLayout {

@@ -7,6 +7,7 @@
 #include <QNetworkAddressEntry>
 #include <QNetworkInterface>
 #include <QSet>
+#include <QSettings>
 
 namespace landrop {
 
@@ -21,9 +22,13 @@ DeviceDiscovery::DeviceDiscovery(QString localDeviceId,
     , m_localDeviceName(std::move(localDeviceName))
     , m_defaultDeviceName(std::move(defaultDeviceName))
     , m_localPlatform(std::move(localPlatform))
-    , m_localIpAddress(AndroidHelper::localIpAddress())
     , m_tcpPort(tcpPort)
 {
+    QSettings s(QStringLiteral("Lanora"), QStringLiteral("Lanora"));
+    m_selectedInterfaceId = s.value(QStringLiteral("network/selectedInterfaceId")).toString().trimmed();
+    m_networkInterfaces = AndroidHelper::availableNetworkInterfaces();
+    m_localIpAddress = AndroidHelper::localIpAddress(m_selectedInterfaceId);
+
     m_broadcastTimer.setInterval(kDiscoveryIntervalMs);
     m_pruneTimer.setInterval(1000);
 
@@ -204,6 +209,36 @@ void DeviceDiscovery::removeHostedGroup(const QString &groupId)
     m_groupModel.removeGroup(groupId);
 }
 
+void DeviceDiscovery::setSelectedInterfaceId(const QString &ifaceId)
+{
+    const QString clean = ifaceId.trimmed();
+    if (clean == m_selectedInterfaceId) return;
+    m_selectedInterfaceId = clean;
+    QSettings(QStringLiteral("Lanora"), QStringLiteral("Lanora")).setValue(QStringLiteral("network/selectedInterfaceId"), m_selectedInterfaceId);
+    emit selectedInterfaceChanged();
+
+    const QString latestIp = AndroidHelper::localIpAddress(m_selectedInterfaceId);
+    if (latestIp != m_localIpAddress) {
+        m_localIpAddress = latestIp;
+        emit localIpAddressChanged();
+    }
+    if (m_online && m_discoverable) sendBroadcast();
+}
+
+void DeviceDiscovery::refreshNetworkInterfaces()
+{
+    const QVariantList updated = AndroidHelper::availableNetworkInterfaces();
+    if (updated != m_networkInterfaces) {
+        m_networkInterfaces = updated;
+        emit networkInterfacesChanged();
+    }
+    const QString latestIp = AndroidHelper::localIpAddress(m_selectedInterfaceId);
+    if (latestIp != m_localIpAddress) {
+        m_localIpAddress = latestIp;
+        emit localIpAddressChanged();
+    }
+}
+
 void DeviceDiscovery::broadcastPayload(const QByteArray &payload)
 {
     QSet<QString> sentTargets;
@@ -214,6 +249,28 @@ void DeviceDiscovery::broadcastPayload(const QByteArray &payload)
         sentTargets.insert(key);
         m_udpSocket.writeDatagram(payload, addr, m_discoveryPort);
     };
+
+    if (!m_selectedInterfaceId.isEmpty()) {
+        for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+            const auto flags = iface.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp)
+                || !flags.testFlag(QNetworkInterface::IsRunning)
+                || flags.testFlag(QNetworkInterface::IsLoopBack)
+                || !flags.testFlag(QNetworkInterface::CanBroadcast)
+                || iface.name() != m_selectedInterfaceId) {
+                continue;
+            }
+            for (const QNetworkAddressEntry &entry : iface.addressEntries()) {
+                if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol) {
+                    sendToTarget(entry.broadcast());
+                }
+            }
+        }
+        if (!sentTargets.isEmpty()) {
+            sendToTarget(QHostAddress::LocalHost);
+            return;
+        }
+    }
 
     for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
         const auto flags = iface.flags();
@@ -249,11 +306,7 @@ void DeviceDiscovery::sendOfflineNotice()
 
 void DeviceDiscovery::sendBroadcast()
 {
-    const QString latestIp = AndroidHelper::localIpAddress();
-    if (latestIp != m_localIpAddress) {
-        m_localIpAddress = latestIp;
-        emit localIpAddressChanged();
-    }
+    refreshNetworkInterfaces();
     if (!m_online || !m_discoverable) return;
 
     QJsonObject obj{

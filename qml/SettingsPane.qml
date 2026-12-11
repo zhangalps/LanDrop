@@ -187,6 +187,11 @@ Rectangle {
                             }
                         }
 
+                        NetworkInterfaceSelector {
+                            Layout.fillWidth: true
+                            theme: settingsPane.theme
+                        }
+
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.leftMargin: 18

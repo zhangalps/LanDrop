@@ -140,7 +140,9 @@ set(LANDROP_QML_FILES
     qml/components/SettingsIdentityCard.qml
     qml/components/SettingsRecordingSection.qml
     qml/components/HotkeyRecorderButton.qml
+    qml/components/LanguageSelectorBar.qml
     qml/components/ModelSelectCombo.qml
+    qml/components/NetworkInterfaceSelector.qml
     qml/components/SettingsAiSection.qml
     qml/components/QuickActionTile.qml
     qml/components/DiscoveryEmptyState.qml

@@ -63,6 +63,14 @@ AiAssistantController::AiAssistantController(QObject *parent)
     m_screenshotHotkey = s.value(QStringLiteral("ai/screenshotHotkey"), QStringLiteral("Ctrl+Alt+A")).toString().trimmed();
     if (m_screenshotHotkey.isEmpty()) m_screenshotHotkey = QStringLiteral("Ctrl+Alt+A");
 
+    const QStringList defaultLangs{QStringLiteral("中文"), QStringLiteral("英文")};
+    m_supportedLanguages = s.value(QStringLiteral("ai/supportedLanguages"), defaultLangs).toStringList();
+    if (m_supportedLanguages.isEmpty()) m_supportedLanguages = defaultLangs;
+    m_sourceLanguage = s.value(QStringLiteral("ai/sourceLanguage"), QStringLiteral("自动检测")).toString().trimmed();
+    if (m_sourceLanguage.isEmpty()) m_sourceLanguage = QStringLiteral("自动检测");
+    m_targetLanguage = s.value(QStringLiteral("ai/targetLanguage"), QStringLiteral("中文")).toString().trimmed();
+    if (!m_supportedLanguages.contains(m_targetLanguage)) m_targetLanguage = m_supportedLanguages.first();
+
     m_ollama->setBaseUrl(m_ollamaUrl);
     connect(m_hotkey, &GlobalHotkeyWatcher::registrationFailed, this, &AiAssistantController::hotkeyConflict);
     m_hotkey->setTranslateConfig(m_selectionHotkeyEnabled, m_translateHotkey);
@@ -283,6 +291,76 @@ void AiAssistantController::setScreenshotHotkey(const QString &shortcut)
     emit settingsChanged();
 }
 
+void AiAssistantController::setSourceLanguage(const QString &language)
+{
+    const QString trimmed = language.trimmed();
+    if (trimmed.isEmpty() || trimmed == m_sourceLanguage) return;
+    m_sourceLanguage = trimmed;
+    QSettings().setValue(QStringLiteral("ai/sourceLanguage"), m_sourceLanguage);
+    emit settingsChanged();
+}
+
+void AiAssistantController::setTargetLanguage(const QString &language)
+{
+    const QString trimmed = language.trimmed();
+    if (trimmed.isEmpty() || trimmed == m_targetLanguage) return;
+    m_targetLanguage = trimmed;
+    QSettings().setValue(QStringLiteral("ai/targetLanguage"), m_targetLanguage);
+    emit settingsChanged();
+}
+
+void AiAssistantController::swapTranslationLanguages()
+{
+    const QString prevSource = m_sourceLanguage;
+    const QString prevTarget = m_targetLanguage;
+    if (prevSource == QStringLiteral("自动检测")) {
+        m_sourceLanguage = prevTarget;
+        for (const QString &lang : std::as_const(m_supportedLanguages)) {
+            if (lang != prevTarget) {
+                m_targetLanguage = lang;
+                break;
+            }
+        }
+    } else {
+        m_sourceLanguage = prevTarget;
+        m_targetLanguage = prevSource;
+    }
+    QSettings s;
+    s.setValue(QStringLiteral("ai/sourceLanguage"), m_sourceLanguage);
+    s.setValue(QStringLiteral("ai/targetLanguage"), m_targetLanguage);
+    emit settingsChanged();
+}
+
+void AiAssistantController::addSupportedLanguage(const QString &language)
+{
+    const QString trimmed = language.trimmed();
+    if (trimmed.isEmpty() || trimmed == QStringLiteral("自动检测") || m_supportedLanguages.contains(trimmed)) return;
+    m_supportedLanguages.append(trimmed);
+    QSettings().setValue(QStringLiteral("ai/supportedLanguages"), m_supportedLanguages);
+    emit supportedLanguagesChanged();
+}
+
+void AiAssistantController::removeSupportedLanguage(const QString &language)
+{
+    if (m_supportedLanguages.size() <= 2) return;
+    if (!m_supportedLanguages.removeOne(language)) return;
+    QSettings s;
+    s.setValue(QStringLiteral("ai/supportedLanguages"), m_supportedLanguages);
+    bool changed = false;
+    if (m_targetLanguage == language) {
+        m_targetLanguage = m_supportedLanguages.first();
+        s.setValue(QStringLiteral("ai/targetLanguage"), m_targetLanguage);
+        changed = true;
+    }
+    if (m_sourceLanguage == language) {
+        m_sourceLanguage = QStringLiteral("自动检测");
+        s.setValue(QStringLiteral("ai/sourceLanguage"), m_sourceLanguage);
+        changed = true;
+    }
+    emit supportedLanguagesChanged();
+    if (changed) emit settingsChanged();
+}
+
 QString AiAssistantController::localPathFromUrl(const QUrl &url)
 {
     return QDir::toNativeSeparators(toLocalPath(url));
@@ -320,7 +398,7 @@ void AiAssistantController::testTranslateModel()
     emit busyStateChanged();
     AiModelProfile profile = AiModelProfileStore::load(m_translateModel, QStringLiteral("translate"));
     profile.numPredict = qMin(profile.numPredict, 32);
-    m_ollama->translateText(m_translateModel, QStringLiteral("Hello"), QStringLiteral("en2zh"), profile, QStringLiteral("test_translate"));
+    m_ollama->translateText(m_translateModel, QStringLiteral("Hello"), QStringLiteral("英文"), QStringLiteral("中文"), profile, QStringLiteral("test_translate"));
 }
 
 void AiAssistantController::recognizeScreenshotWithOllama(const QUrl &imageUrl)
@@ -422,12 +500,28 @@ void AiAssistantController::cleanupPdfTempDir()
     }
 }
 
-void AiAssistantController::translateText(const QString &text, const QString &direction)
+void AiAssistantController::translateText(const QString &text,
+                                          const QString &sourceOrLegacyDir,
+                                          const QString &targetLang)
 {
+    QString src = sourceOrLegacyDir.trimmed();
+    QString tgt = targetLang.trimmed();
+    if (tgt.isEmpty()) {
+        if (src == QLatin1String("en2zh")) {
+            src = QStringLiteral("英文");
+            tgt = QStringLiteral("中文");
+        } else if (src == QLatin1String("zh2en")) {
+            src = QStringLiteral("中文");
+            tgt = QStringLiteral("英文");
+        } else {
+            if (src.isEmpty() || src == QLatin1String("auto")) src = m_sourceLanguage;
+            tgt = m_targetLanguage;
+        }
+    }
     m_busyTranslate = true;
     emit busyStateChanged();
     const AiModelProfile profile = AiModelProfileStore::load(m_translateModel, QStringLiteral("translate"));
-    m_ollama->translateText(m_translateModel, text, direction, profile, QStringLiteral("translate"));
+    m_ollama->translateText(m_translateModel, text, src, tgt, profile, QStringLiteral("translate"));
 }
 
 bool AiAssistantController::saveMarkdownFile(const QString &content, const QUrl &destUrl)

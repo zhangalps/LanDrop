@@ -26,6 +26,9 @@ class AiAssistantController : public QObject
     Q_PROPERTY(bool screenshotHotkeyEnabled READ screenshotHotkeyEnabled WRITE setScreenshotHotkeyEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QString screenshotHotkey READ screenshotHotkey WRITE setScreenshotHotkey NOTIFY settingsChanged)
     Q_PROPERTY(QStringList availableModels READ availableModels NOTIFY availableModelsChanged)
+    Q_PROPERTY(QStringList supportedLanguages READ supportedLanguages NOTIFY supportedLanguagesChanged)
+    Q_PROPERTY(QString sourceLanguage READ sourceLanguage WRITE setSourceLanguage NOTIFY settingsChanged)
+    Q_PROPERTY(QString targetLanguage READ targetLanguage WRITE setTargetLanguage NOTIFY settingsChanged)
     Q_PROPERTY(QStringList previewPageUrls READ previewPageUrls NOTIFY previewPageUrlsChanged)
     Q_PROPERTY(bool busyOcr READ busyOcr NOTIFY busyStateChanged)
     Q_PROPERTY(bool busyTranslate READ busyTranslate NOTIFY busyStateChanged)
@@ -47,6 +50,9 @@ public:
     bool screenshotHotkeyEnabled() const { return m_screenshotHotkeyEnabled; }
     QString screenshotHotkey() const { return m_screenshotHotkey; }
     QStringList availableModels() const { return m_availableModels; }
+    QStringList supportedLanguages() const { return m_supportedLanguages; }
+    QString sourceLanguage() const { return m_sourceLanguage; }
+    QString targetLanguage() const { return m_targetLanguage; }
     QStringList previewPageUrls() const { return m_previewPageUrls; }
     bool busyOcr() const { return m_busyOcr; }
     bool busyTranslate() const { return m_busyTranslate; }
@@ -66,6 +72,11 @@ public:
     Q_INVOKABLE void setTranslateHotkey(const QString &shortcut);
     Q_INVOKABLE void setScreenshotHotkeyEnabled(bool enabled);
     Q_INVOKABLE void setScreenshotHotkey(const QString &shortcut);
+    Q_INVOKABLE void setSourceLanguage(const QString &language);
+    Q_INVOKABLE void setTargetLanguage(const QString &language);
+    Q_INVOKABLE void swapTranslationLanguages();
+    Q_INVOKABLE void addSupportedLanguage(const QString &language);
+    Q_INVOKABLE void removeSupportedLanguage(const QString &language);
     Q_INVOKABLE static QString localPathFromUrl(const QUrl &url);
 
     Q_INVOKABLE void refreshModels();
@@ -73,13 +84,16 @@ public:
     Q_INVOKABLE void testTranslateModel();
     Q_INVOKABLE void recognizeScreenshotWithOllama(const QUrl &imageUrl);
     Q_INVOKABLE void processDocumentOcr(const QUrl &fileUrl);
-    Q_INVOKABLE void translateText(const QString &text, const QString &direction = QStringLiteral("auto"));
+    Q_INVOKABLE void translateText(const QString &text,
+                                   const QString &sourceOrLegacyDir = {},
+                                   const QString &targetLang = {});
     Q_INVOKABLE bool saveMarkdownFile(const QString &content, const QUrl &destUrl);
     Q_INVOKABLE void openLocalPath(const QString &path);
 
 signals:
     void settingsChanged();
     void availableModelsChanged();
+    void supportedLanguagesChanged();
     void previewPageUrlsChanged();
     void busyStateChanged();
     void modelsRefreshed(bool ok, const QString &error);
@@ -111,6 +125,9 @@ private:
     bool m_screenshotHotkeyEnabled = true;
     QString m_screenshotHotkey;
     QStringList m_availableModels;
+    QStringList m_supportedLanguages;
+    QString m_sourceLanguage;
+    QString m_targetLanguage;
     QStringList m_previewPageUrls;
 
     bool m_busyOcr = false;

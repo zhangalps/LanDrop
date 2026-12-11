@@ -6,19 +6,23 @@ import QtQuick.Window
 Window {
     id: dlg
     required property QtObject theme
-    property string direction: "auto" // "auto" | "en2zh" | "zh2en"
     property string errorText: ""
+    property int dialogWidth: 430
 
     signal toastRequested(string message)
 
-    width: 540
+    width: dialogWidth
+    minimumWidth: 430
+    maximumWidth: 1000
     height: Math.min(Math.max(cardCol.implicitHeight + 44, 380), 620)
     visible: false
     color: "transparent"
-    flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    transientParent: null
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     modality: Qt.NonModal
 
     function showCentered() {
+        transientParent = null
         if (!visible) {
             x = Math.round((Screen.width - width) / 2)
             y = Math.round((Screen.height - height) / 2)
@@ -39,7 +43,7 @@ Window {
         sourceArea.text = text
         outputArea.text = ""
         showCentered()
-        if (text.trim().length > 0) aiAssistant.translateText(text, dlg.direction)
+        if (text.trim().length > 0) aiAssistant.translateText(text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
         else sourceArea.forceActiveFocus()
     }
 
@@ -79,6 +83,8 @@ Window {
         MouseArea {
             anchors.left: parent.left
             anchors.right: parent.right
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
             anchors.top: parent.top
             height: 64
             property point pressPos: Qt.point(0, 0)
@@ -91,6 +97,54 @@ Window {
             }
         }
 
+        // Left edge horizontal resize handle
+        MouseArea {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: 12
+            anchors.bottomMargin: 12
+            width: 8
+            cursorShape: Qt.SizeHorCursor
+            property real startGlobalX: 0
+            property int startWidth: 540
+            property int startX: 0
+            onPressed: function(mouse) {
+                startGlobalX = mapToGlobal(mouse.x, mouse.y).x
+                startWidth = dlg.width
+                startX = dlg.x
+            }
+            onPositionChanged: function(mouse) {
+                if (!pressed) return
+                var dx = mapToGlobal(mouse.x, mouse.y).x - startGlobalX
+                var nw = Math.max(400, Math.min(1000, Math.round(startWidth - dx)))
+                dlg.x = startX + (startWidth - nw)
+                dlg.dialogWidth = nw
+            }
+        }
+
+        // Right edge horizontal resize handle
+        MouseArea {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: 12
+            anchors.bottomMargin: 12
+            width: 8
+            cursorShape: Qt.SizeHorCursor
+            property real startGlobalX: 0
+            property int startWidth: 540
+            onPressed: function(mouse) {
+                startGlobalX = mapToGlobal(mouse.x, mouse.y).x
+                startWidth = dlg.width
+            }
+            onPositionChanged: function(mouse) {
+                if (!pressed) return
+                var dx = mapToGlobal(mouse.x, mouse.y).x - startGlobalX
+                dlg.dialogWidth = Math.max(400, Math.min(1000, Math.round(startWidth + dx)))
+            }
+        }
+
         ColumnLayout {
             id: cardCol
             anchors.fill: parent
@@ -99,36 +153,26 @@ Window {
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 8
                 ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
-                    Text { text: qsTr("本地中英翻译"); color: dlg.theme.textPrimary; font.pixelSize: 16; font.weight: Font.DemiBold }
-                    Text { text: qsTr("模型: %1 · 划词快捷键 %2").arg(aiAssistant.translateModel).arg(aiAssistant.translateHotkey); color: dlg.theme.textMuted; font.pixelSize: 11 }
-                }
-                Row {
-                    spacing: 4
-                    Repeater {
-                        model: [
-                            { key: "auto",  label: qsTr("自动") },
-                            { key: "en2zh", label: qsTr("英→中") },
-                            { key: "zh2en", label: qsTr("中→英") }
-                        ]
-                        delegate: Button {
-                            id: dirBtn
-                            readonly property bool selected: dlg.direction === modelData.key
-                            height: 28; leftPadding: 10; rightPadding: 10; text: modelData.label
-                            onClicked: dlg.direction = modelData.key
-                            background: Rectangle {
-                                radius: 8
-                                color: dirBtn.selected ? dlg.theme.accentSoft : (dirBtn.hovered ? dlg.theme.divider : dlg.theme.inputBg)
-                                border.width: dirBtn.selected ? 1 : 0; border.color: dlg.theme.accent
-                            }
-                            contentItem: Text {
-                                text: dirBtn.text; color: dirBtn.selected ? dlg.theme.accent : dlg.theme.textBody
-                                font.pixelSize: 12; font.weight: dirBtn.selected ? Font.Medium : Font.Normal
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            }
-                        }
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+                    Text {
+                        text: qsTr("本地翻译")
+                        color: dlg.theme.textPrimary; font.pixelSize: 16; font.weight: Font.DemiBold
+                        elide: Text.ElideRight; Layout.fillWidth: true
                     }
+                    Text {
+                        text: qsTr("模型: %1 · 快捷键 %2").arg(aiAssistant.translateModel).arg(aiAssistant.translateHotkey)
+                        color: dlg.theme.textMuted; font.pixelSize: 11
+                        elide: Text.ElideRight; Layout.fillWidth: true
+                    }
+                }
+                LanguageSelectorBar {
+                    theme: dlg.theme
+                    comboWidth: dlg.width < 460 ? 78 : 92
+                    controlHeight: 30
                 }
             }
 
@@ -141,14 +185,14 @@ Window {
                     TextArea {
                         id: sourceArea
                         width: parent.width
-                        placeholderText: qsTr("输入或粘贴中文 / 英文文本（Ctrl+Enter 翻译）...")
+                        placeholderText: qsTr("输入或粘贴需要翻译的文本（Ctrl+Enter 翻译）...")
                         placeholderTextColor: dlg.theme.textMuted
                         color: dlg.theme.textPrimary; font.pixelSize: 13
                         wrapMode: TextArea.Wrap; selectByMouse: true; background: null; padding: 4
                         Keys.onPressed: function(e) {
                             if ((e.modifiers & Qt.ControlModifier) && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {
                                 e.accepted = true
-                                aiAssistant.translateText(sourceArea.text, dlg.direction)
+                                aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
                             }
                         }
                     }
@@ -206,7 +250,7 @@ Window {
                     Layout.fillWidth: true; Layout.preferredHeight: 36
                     enabled: !aiAssistant.busyTranslate && sourceArea.text.trim().length > 0
                     text: aiAssistant.busyTranslate ? qsTr("翻译中...") : qsTr("开始翻译")
-                    onClicked: aiAssistant.translateText(sourceArea.text, dlg.direction)
+                    onClicked: aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
                     background: Rectangle {
                         radius: 10
                         gradient: Gradient {

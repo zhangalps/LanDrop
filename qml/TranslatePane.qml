@@ -5,7 +5,6 @@ import QtQuick.Layouts
 Rectangle {
     id: trPane
     required property QtObject theme
-    property string direction: "auto" // "auto" | "en2zh" | "zh2en"
     property string errorText: ""
 
     signal toastRequested(string message)
@@ -14,7 +13,7 @@ Rectangle {
         errorText = ""
         sourceArea.text = text
         outputArea.text = ""
-        if (text.trim().length > 0) aiAssistant.translateText(text, trPane.direction)
+        if (text.trim().length > 0) aiAssistant.translateText(text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
         else sourceArea.forceActiveFocus()
     }
 
@@ -65,37 +64,14 @@ Rectangle {
                     contentItem: Text { text: parent.text; color: trPane.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
                 Item { Layout.fillWidth: true }
-                Row {
-                    spacing: 6
-                    Repeater {
-                        model: [
-                            { key: "auto",  label: qsTr("自动识别") },
-                            { key: "en2zh", label: qsTr("英 → 中") },
-                            { key: "zh2en", label: qsTr("中 → 英") }
-                        ]
-                        delegate: Button {
-                            id: dirBtn
-                            readonly property bool selected: trPane.direction === modelData.key
-                            height: 32; leftPadding: 12; rightPadding: 12; text: modelData.label
-                            onClicked: trPane.direction = modelData.key
-                            background: Rectangle {
-                                radius: 10
-                                color: dirBtn.selected ? trPane.theme.accentSoft : (dirBtn.hovered ? trPane.theme.divider : trPane.theme.inputBg)
-                                border.width: dirBtn.selected ? 1 : 0; border.color: trPane.theme.accent
-                            }
-                            contentItem: Text {
-                                text: dirBtn.text; color: dirBtn.selected ? trPane.theme.accent : trPane.theme.textBody
-                                font.pixelSize: 12; font.weight: dirBtn.selected ? Font.Medium : Font.Normal
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
+                LanguageSelectorBar {
+                    theme: trPane.theme
                 }
                 Button {
                     enabled: !aiAssistant.busyTranslate && sourceArea.text.trim().length > 0
                     text: aiAssistant.busyTranslate ? qsTr("翻译中...") : qsTr("开始翻译")
                     Layout.preferredHeight: 34; leftPadding: 16; rightPadding: 16
-                    onClicked: aiAssistant.translateText(sourceArea.text, trPane.direction)
+                    onClicked: aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
                     background: Rectangle {
                         radius: 10
                         gradient: Gradient {
@@ -137,14 +113,14 @@ Rectangle {
                         TextArea {
                             id: sourceArea
                             width: parent.width
-                            placeholderText: qsTr("输入或粘贴需要翻译的中文 / 英文内容（按 Ctrl+Enter 立即翻译）...")
+                            placeholderText: qsTr("输入或粘贴需要翻译的文本（按 Ctrl+Enter 立即翻译）...")
                             placeholderTextColor: trPane.theme.textMuted
                             color: trPane.theme.textPrimary; font.pixelSize: 14
                             wrapMode: TextArea.Wrap; selectByMouse: true; background: null; padding: 2
                             Keys.onPressed: function(e) {
                                 if ((e.modifiers & Qt.ControlModifier) && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {
                                     e.accepted = true
-                                    aiAssistant.translateText(sourceArea.text, trPane.direction)
+                                    aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
                                 }
                             }
                         }

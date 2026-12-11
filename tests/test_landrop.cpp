@@ -492,6 +492,20 @@ private slots:
         QCOMPARE(ai.translateHotkey(), QStringLiteral("Ctrl+Alt+T"));
         QCOMPARE(ai.screenshotHotkey(), QStringLiteral("Ctrl+Alt+A"));
 
+        // Verify extensible supported languages and swap
+        QCOMPARE(ai.supportedLanguages(), QStringList({QStringLiteral("中文"), QStringLiteral("英文")}));
+        ai.addSupportedLanguage(QStringLiteral("日文"));
+        QVERIFY(ai.supportedLanguages().contains(QStringLiteral("日文")));
+        ai.setSourceLanguage(QStringLiteral("英文"));
+        ai.setTargetLanguage(QStringLiteral("日文"));
+        ai.swapTranslationLanguages();
+        QCOMPARE(ai.sourceLanguage(), QStringLiteral("日文"));
+        QCOMPARE(ai.targetLanguage(), QStringLiteral("英文"));
+        ai.removeSupportedLanguage(QStringLiteral("日文"));
+        QCOMPARE(ai.supportedLanguages(), QStringList({QStringLiteral("中文"), QStringLiteral("英文")}));
+        ai.setSourceLanguage(QStringLiteral("自动检测"));
+        ai.setTargetLanguage(QStringLiteral("中文"));
+
         // Verify custom hotkey updates and duplicate conflict guard
         QSignalSpy conflictSpy(&ai, &AiAssistantController::hotkeyConflict);
         ai.setTranslateHotkey(ai.screenshotHotkey());
@@ -526,7 +540,7 @@ private slots:
         QVERIFY(models.contains(QStringLiteral("qwen2.5:3b")));
         QVERIFY(models.contains(QStringLiteral("longwayxu/xiaomi-ocr-0:bf16")));
 
-        // 1. Live EN->ZH translation via qwen2.5:3b (including code identifier with ::)
+        // 1. Live EN->ZH and ZH->EN translation via qwen2.5:3b
         QSignalSpy trSpy(&ai, &AiAssistantController::translationFinished);
         ai.translateText(QStringLiteral("TransferManager::"), QStringLiteral("en2zh"));
         QTRY_VERIFY_WITH_TIMEOUT(trSpy.count() == 1, 120000);
@@ -534,6 +548,13 @@ private slots:
         const QString trOut = trSpy.first().at(1).toString().trimmed();
         QVERIFY(!trOut.isEmpty());
         QVERIFY(trOut != QStringLiteral("TransferManager::"));
+
+        ai.translateText(QStringLiteral("需求与变更"), QStringLiteral("中文"), QStringLiteral("英文"));
+        QTRY_VERIFY_WITH_TIMEOUT(trSpy.count() == 2, 120000);
+        QVERIFY(trSpy.at(1).at(0).toBool());
+        const QString zhEnOut = trSpy.at(1).at(1).toString().trimmed();
+        QVERIFY(!zhEnOut.isEmpty());
+        QVERIFY(zhEnOut != QStringLiteral("需求与变更"));
 
         // 2. Live Image -> Markdown OCR via longwayxu/xiaomi-ocr-0:bf16
         const QString imgPath = outDir.filePath(QStringLiteral("ocr_sample.png"));

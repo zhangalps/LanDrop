@@ -37,6 +37,8 @@ public:
 
     static QString localDeviceName();
     static QString localIpAddress();
+    static QString localIpAddress(const QString &preferredInterfaceId);
+    static QVariantList availableNetworkInterfaces();
     static QString androidWifiBroadcastAddress();
     static QString platformName();
     static QString downloadDirectory();

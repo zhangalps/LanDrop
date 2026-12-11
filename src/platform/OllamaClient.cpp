@@ -251,7 +251,8 @@ void OllamaClient::postVisionChat(const QString &model,
 
 void OllamaClient::translateText(const QString &model,
                                  const QString &text,
-                                 const QString &direction,
+                                 const QString &sourceLang,
+                                 const QString &targetLang,
                                  const AiModelProfile &profile,
                                  const QString &requestId)
 {
@@ -261,28 +262,38 @@ void OllamaClient::translateText(const QString &model,
         return;
     }
 
+    const QString src = sourceLang.trimmed().isEmpty() ? QStringLiteral("自动检测") : sourceLang.trimmed();
+    const QString tgt = targetLang.trimmed().isEmpty() ? QStringLiteral("中文") : targetLang.trimmed();
+    const bool isAuto = (src == QStringLiteral("自动检测") || src.compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0);
+    const bool toEnglish = (tgt == QStringLiteral("英文") || tgt.compare(QLatin1String("English"), Qt::CaseInsensitive) == 0);
+    const bool toChinese = (tgt == QStringLiteral("中文") || tgt.compare(QLatin1String("Chinese"), Qt::CaseInsensitive) == 0);
+
     QString instruction = profile.prompt.trimmed();
     if (instruction.isEmpty()) {
-        instruction = QStringLiteral("你是一个专业的中英文翻译助手。请将输入的所有文本准确翻译为目标语言"
-                                     "（英文译为简体中文，中文译为自然英文；包含类名、变量名或英文短语时也要翻译或给出中文释义，不要原样跳过）。"
+        instruction = QStringLiteral("你是一个专业的多语言翻译助手。请将输入的所有文本准确翻译为目标语言"
+                                     "（包含类名、变量名或技术短语时也要翻译或给出目标语言释义，不要原样跳过）。"
                                      "只输出译文，不要添加任何解释或引号。");
     }
-    if (direction == QLatin1String("en2zh")) {
-        instruction += QStringLiteral("\nTarget language: Simplified Chinese (简体中文). Translate ALL English words/identifiers.");
-    } else if (direction == QLatin1String("zh2en")) {
-        instruction += QStringLiteral("\nTarget language: English. Translate ALL Chinese text into natural English.");
+    const QString tgtPromptName = toChinese ? QStringLiteral("Simplified Chinese (简体中文)")
+                                            : (toEnglish ? QStringLiteral("English") : tgt);
+    if (toEnglish) {
+        instruction = QStringLiteral("You are a professional translator. Translate ALL user input into natural English. "
+                                     "Even if the text is a short Chinese phrase or contains code identifiers, translate its meaning into English. "
+                                     "Output ONLY the English translation, never repeat the source text.");
+    } else if (isAuto) {
+        instruction += QStringLiteral("\nSource language: Auto-detect. Target language: %1. Translate ALL words/identifiers into %1 without leaving words untranslated.").arg(tgtPromptName);
     } else {
-        instruction += QStringLiteral("\nAuto-detect language: translate English to Simplified Chinese, or Chinese to English. Do not leave words untranslated.");
+        instruction += QStringLiteral("\nSource language: %1. Target language: %2. Translate ALL words/identifiers into %2 without leaving words untranslated.").arg(src, tgtPromptName);
     }
 
     QJsonArray messages;
     messages.append(makeChatMessage(QStringLiteral("system"), instruction));
-    if (direction == QLatin1String("zh2en")) {
+    if (toEnglish) {
+        messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("系统设置与网络状态")));
+        messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral("System settings and network status")));
         messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("传输管理器::启动服务")));
         messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral("TransferManager::startServer")));
-        messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("设备指针->同步状态()")));
-        messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral("devicePtr->syncStatus()")));
-    } else {
+    } else if (toChinese) {
         messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("TransferManager ::startServer")));
         messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral("传输管理器::启动服务")));
         messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("devicePtr ->syncStatus()")));
