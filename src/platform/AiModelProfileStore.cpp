@@ -19,14 +19,18 @@ QString defaultXiaomiOcrPrompt()
         "Extract all information from the main body of the document image and represent it in "
         "markdown format, ignoring headers and footers. Tables should be expressed in OTSL "
         "format, formulas in the document should be represented using LATEX format, and the "
-        "parsing should be organized according to the reading order.");
+        "parsing should be organized according to the reading order. "
+        "For mathematical formulas, you MUST use $...$ for inline math and $$...$$ on separate lines "
+        "for display math; NEVER use \\(...\\) or \\[...\\], and do not put spaces immediately inside $ delimiters.");
 }
 
 QString defaultGenericOcrPrompt()
 {
     return QStringLiteral(
         "Extract all text, headings, lists, and tables from this document image in reading order "
-        "and format the output as clean Markdown.");
+        "and format the output as clean Markdown. "
+        "For mathematical formulas, you MUST use $...$ for inline math and $$...$$ on separate lines "
+        "for display math; NEVER use \\(...\\) or \\[...\\], and do not put spaces immediately inside $ delimiters.");
 }
 
 QString defaultTranslatePrompt()

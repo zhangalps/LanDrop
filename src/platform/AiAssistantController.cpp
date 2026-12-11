@@ -411,8 +411,6 @@ void AiAssistantController::processDocumentOcr(const QUrl &fileUrl)
 {
     if (m_busyOcr) return;
     const QString localPath = toLocalPath(fileUrl);
-    qInfo() << "[OCR] processDocumentOcr" << fileUrl << "->" << localPath;
-    fflush(stderr);
     const QFileInfo fi(localPath);
     if (!fi.exists()) {
         emit documentOcrFinished(false, {}, {}, QStringLiteral("文件不存在: %1").arg(localPath));
@@ -445,11 +443,7 @@ void AiAssistantController::processDocumentOcr(const QUrl &fileUrl)
     } else {
         m_docPages << localPath;
         m_previewPageUrls << QUrl::fromLocalFile(localPath).toString();
-        qInfo() << "[OCR] step1 previewPageUrls=" << m_previewPageUrls;
-        fflush(stderr);
         emit previewPageUrlsChanged();
-        qInfo() << "[OCR] step2 calling startNextDocumentPage";
-        fflush(stderr);
         startNextDocumentPage();
     }
 }
@@ -460,18 +454,10 @@ void AiAssistantController::startNextDocumentPage()
         finishDocumentOcr(true, {});
         return;
     }
-    qInfo() << "[OCR] step3 emit documentOcrProgress";
-    fflush(stderr);
     emit documentOcrProgress(
         QStringLiteral("正在调用 %1 识别 (%2/%3)...").arg(m_ocrModel).arg(m_docPageIndex + 1).arg(m_docPages.size()));
-    qInfo() << "[OCR] step4 load profile";
-    fflush(stderr);
     const AiModelProfile profile = AiModelProfileStore::load(m_ocrModel, QStringLiteral("ocr"));
-    qInfo() << "[OCR] step5 call recognizeImage";
-    fflush(stderr);
     m_ollama->recognizeImage(m_ocrModel, m_docPages.at(m_docPageIndex), profile, QStringLiteral("doc_%1").arg(m_docPageIndex));
-    qInfo() << "[OCR] step6 recognizeImage returned";
-    fflush(stderr);
 }
 
 void AiAssistantController::finishDocumentOcr(bool ok, const QString &error)

@@ -74,6 +74,24 @@ QString postprocessOcrMarkdown(QString text)
         text.replace(start, end + 7 - start, QLatin1Char('\n') + mdTable + QLatin1Char('\n'));
         start += mdTable.size();
     }
+
+    // Normalize \[...\] display math and \(...\) inline math into $$...$$ and $...$ without inner spaces.
+    static const QRegularExpression displayRe(QStringLiteral(R"(\\\[\s*([\s\S]*?)\s*\\\])"));
+    text.replace(displayRe, QStringLiteral("$$\n\\1\n$$"));
+
+    static const QRegularExpression inlineRe(QStringLiteral(R"(\\\(\s*(.*?)\s*\\\))"));
+    text.replace(inlineRe, QStringLiteral("$\\1$"));
+
+    static const QRegularExpression trimInlineDollarRe(QStringLiteral(R"((?<!\$)\$(?!\$)[ \t]+([^$\n]+?)[ \t]*(?<!\$)\$(?!\$)|(?<!\$)\$(?!\$)[ \t]*([^$\n]+?)[ \t]+(?<!\$)\$(?!\$))"));
+    int pos = 0;
+    QRegularExpressionMatch m;
+    while ((m = trimInlineDollarRe.match(text, pos)).hasMatch()) {
+        const QString inner = (!m.captured(1).isEmpty() ? m.captured(1) : m.captured(2)).trimmed();
+        const QString rep = QLatin1Char('$') + inner + QLatin1Char('$');
+        text.replace(m.capturedStart(), m.capturedLength(), rep);
+        pos = m.capturedStart() + rep.size();
+    }
+
     return text.trimmed();
 }
 
@@ -173,19 +191,13 @@ void OllamaClient::recognizeImage(const QString &model,
                                   const AiModelProfile &profile,
                                   const QString &requestId)
 {
-    qInfo() << "[OCR] recognizeImage model=" << model << "path=" << imagePath << "req=" << requestId;
-    fflush(stderr);
     QString imgErr;
     const QByteArray b64 = encodeImageBase64(imagePath, &imgErr);
-    qInfo() << "[OCR] recognizeImage encoded b64Len=" << b64.size() << "err=" << imgErr;
-    fflush(stderr);
     if (b64.isEmpty()) {
         emit ocrFinished(requestId, false, {}, imgErr);
         return;
     }
     postVisionChat(model, b64, profile, requestId, 180000);
-    qInfo() << "[OCR] recognizeImage postVisionChat queued";
-    fflush(stderr);
 }
 
 void OllamaClient::testVisionModel(const QString &model,
