@@ -173,13 +173,19 @@ void OllamaClient::recognizeImage(const QString &model,
                                   const AiModelProfile &profile,
                                   const QString &requestId)
 {
+    qInfo() << "[OCR] recognizeImage model=" << model << "path=" << imagePath << "req=" << requestId;
+    fflush(stderr);
     QString imgErr;
     const QByteArray b64 = encodeImageBase64(imagePath, &imgErr);
+    qInfo() << "[OCR] recognizeImage encoded b64Len=" << b64.size() << "err=" << imgErr;
+    fflush(stderr);
     if (b64.isEmpty()) {
         emit ocrFinished(requestId, false, {}, imgErr);
         return;
     }
     postVisionChat(model, b64, profile, requestId, 180000);
+    qInfo() << "[OCR] recognizeImage postVisionChat queued";
+    fflush(stderr);
 }
 
 void OllamaClient::testVisionModel(const QString &model,

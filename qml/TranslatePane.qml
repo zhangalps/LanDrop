@@ -68,6 +68,7 @@ Rectangle {
                     theme: trPane.theme
                 }
                 Button {
+                    id: trStartBtn
                     enabled: !aiAssistant.busyTranslate && sourceArea.text.trim().length > 0
                     text: aiAssistant.busyTranslate ? qsTr("翻译中...") : qsTr("开始翻译")
                     Layout.preferredHeight: 34; leftPadding: 16; rightPadding: 16
@@ -76,11 +77,11 @@ Rectangle {
                         radius: 10
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: parent.enabled ? trPane.theme.accent : trPane.theme.divider }
-                            GradientStop { position: 1.0; color: parent.enabled ? trPane.theme.accentMid : trPane.theme.divider }
+                            GradientStop { position: 0.0; color: trStartBtn.enabled ? trPane.theme.accent : trPane.theme.divider }
+                            GradientStop { position: 1.0; color: trStartBtn.enabled ? trPane.theme.accentMid : trPane.theme.divider }
                         }
                     }
-                    contentItem: Text { text: parent.text; color: parent.enabled ? "#FFFFFF" : trPane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: trStartBtn.text; color: trStartBtn.enabled ? "#FFFFFF" : trPane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
             }
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: trPane.theme.divider }

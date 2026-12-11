@@ -21,7 +21,12 @@ Rectangle {
         id: filePicker
         title: qsTr("选择图片或 PDF 文件")
         nameFilters: [qsTr("图片与 PDF (*.png *.jpg *.jpeg *.bmp *.webp *.pdf)"), qsTr("所有文件 (*)")]
-        onAccepted: if (selectedFile.toString().length > 0) ocrPane.startFileOcr(selectedFile)
+        onAccepted: {
+            var chosen = selectedFile
+            if (chosen && chosen.toString().length > 0) {
+                Qt.callLater(function() { ocrPane.startFileOcr(chosen) })
+            }
+        }
     }
 
     FileDialog {
@@ -132,6 +137,7 @@ Rectangle {
                         }
                     }
                     Button {
+                        id: pickFileBtn
                         enabled: !aiAssistant.busyOcr
                         text: qsTr("选择图片 / PDF")
                         Layout.preferredHeight: 34; leftPadding: 14; rightPadding: 14
@@ -140,11 +146,11 @@ Rectangle {
                             radius: 10
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: parent.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
-                                GradientStop { position: 1.0; color: parent.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
+                                GradientStop { position: 0.0; color: pickFileBtn.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
+                                GradientStop { position: 1.0; color: pickFileBtn.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
                             }
                         }
-                        contentItem: Text { text: parent.text; color: "#FFFFFF"; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        contentItem: Text { text: pickFileBtn.text; color: "#FFFFFF"; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: ocrPane.theme.divider }
@@ -189,6 +195,8 @@ Rectangle {
                     visible: aiAssistant.previewPageUrls.length > 0
                     source: (aiAssistant.previewPageUrls.length > ocrPane.currentPageIndex)
                             ? aiAssistant.previewPageUrls[ocrPane.currentPageIndex] : ""
+                    sourceSize.width: 1920
+                    sourceSize.height: 1920
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                     smooth: true
@@ -241,6 +249,7 @@ Rectangle {
                         contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                     Button {
+                        id: translateMdBtn
                         enabled: mdArea.text.trim().length > 0
                         text: qsTr("翻译"); Layout.preferredHeight: 32; leftPadding: 12; rightPadding: 12
                         onClicked: ocrPane.translateTextRequested(mdArea.text)
@@ -248,11 +257,11 @@ Rectangle {
                             radius: 8
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: parent.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
-                                GradientStop { position: 1.0; color: parent.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
+                                GradientStop { position: 0.0; color: translateMdBtn.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
+                                GradientStop { position: 1.0; color: translateMdBtn.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
                             }
                         }
-                        contentItem: Text { text: parent.text; color: parent.enabled ? "#FFFFFF" : ocrPane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        contentItem: Text { text: translateMdBtn.text; color: translateMdBtn.enabled ? "#FFFFFF" : ocrPane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: ocrPane.theme.divider }
