@@ -101,9 +101,6 @@ ApplicationWindow {
             root.handleOcrResult(ok, text, error)
         }
         function onGlobalSelectionTranslateRequested(selectedText) {
-            if (!root.visible) root.visible = true
-            root.raise()
-            root.requestActivate()
             translateDialog.openWithText(selectedText)
         }
         function onGlobalScreenshotRequested() {

@@ -66,6 +66,9 @@ Rectangle {
                 if (markdownText.length > 0) mdArea.text = markdownText
             }
         }
+        function onModelTestFinished(role, modelName, ok, message) {
+            if (role === "ocr") ocrPane.toastRequested(message)
+        }
     }
 
     RowLayout {
@@ -83,11 +86,27 @@ Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: 58
                 color: ocrPane.theme.surfaceBg
                 RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 10
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        Text { text: ocrPane.currentFileName.length > 0 ? ocrPane.currentFileName : qsTr("原图 / 原文件"); color: ocrPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                        Text { text: qsTr("模型: ") + aiAssistant.ocrModel; color: ocrPane.theme.textMuted; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 8
+                    Text {
+                        text: ocrPane.currentFileName.length > 0 ? ocrPane.currentFileName : qsTr("原图 / 原文件")
+                        color: ocrPane.theme.textPrimary; font.pixelSize: 14; font.weight: Font.DemiBold
+                        elide: Text.ElideMiddle; Layout.maximumWidth: 140
+                    }
+                    ModelSelectCombo {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 120
+                        theme: ocrPane.theme
+                        selectedModel: aiAssistant.ocrModel
+                        availableModels: aiAssistant.availableModels
+                        onModelChosen: function(m) { aiAssistant.setOcrModel(m) }
+                    }
+                    Button {
+                        text: aiAssistant.testingOcrModel ? qsTr("测试中...") : qsTr("测试")
+                        enabled: !aiAssistant.testingOcrModel
+                        Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
+                        onClicked: aiAssistant.testOcrModel()
+                        background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
+                        contentItem: Text { text: parent.text; color: ocrPane.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                     Row {
                         visible: aiAssistant.previewPageUrls.length > 1

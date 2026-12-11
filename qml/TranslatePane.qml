@@ -29,6 +29,9 @@ Rectangle {
                 trPane.errorText = err
             }
         }
+        function onModelTestFinished(role, modelName, ok, message) {
+            if (role === "translate") trPane.toastRequested(message)
+        }
     }
 
     color: trPane.theme.pageBg
@@ -42,12 +45,26 @@ Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 58
             color: trPane.theme.surfaceBg
             RowLayout {
-                anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 18; spacing: 12
-                ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
-                    Text { text: qsTr("本地中英翻译"); color: trPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.DemiBold }
-                    Text { text: qsTr("模型: ") + aiAssistant.translateModel + qsTr(" · 任意窗口划词快捷键 Ctrl+Alt+T"); color: trPane.theme.textMuted; font.pixelSize: 11 }
+                anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 18; spacing: 10
+                Text { text: qsTr("本地中英翻译"); color: trPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.DemiBold }
+                ModelSelectCombo {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 140
+                    Layout.maximumWidth: 240
+                    theme: trPane.theme
+                    selectedModel: aiAssistant.translateModel
+                    availableModels: aiAssistant.availableModels
+                    onModelChosen: function(m) { aiAssistant.setTranslateModel(m) }
                 }
+                Button {
+                    text: aiAssistant.testingTranslateModel ? qsTr("测试中...") : qsTr("测试")
+                    enabled: !aiAssistant.testingTranslateModel
+                    Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
+                    onClicked: aiAssistant.testTranslateModel()
+                    background: Rectangle { radius: 8; color: parent.hovered ? trPane.theme.accentSoft : trPane.theme.inputBg }
+                    contentItem: Text { text: parent.text; color: trPane.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+                Item { Layout.fillWidth: true }
                 Row {
                     spacing: 6
                     Repeater {

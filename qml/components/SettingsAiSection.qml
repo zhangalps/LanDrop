@@ -33,9 +33,6 @@ ColumnLayout {
                 section.toastRequested(message)
             }
         }
-        function onModelTestFinished(role, modelName, ok, message) {
-            section.toastRequested(message)
-        }
         function onHotkeyConflict(message) {
             section.toastRequested(message)
         }
@@ -138,59 +135,7 @@ ColumnLayout {
 
             Rectangle { Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; height: 1; color: section.theme.divider }
 
-            // 3. OCR Model Selector
-            Item {
-                Layout.fillWidth: true; Layout.preferredHeight: 62
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 10
-                    Text { text: qsTr("OCR 模型"); color: section.theme.textPrimary; font.pixelSize: 14; font.weight: Font.Medium }
-                    ModelSelectCombo {
-                        Layout.fillWidth: true
-                        theme: section.theme
-                        selectedModel: aiAssistant.ocrModel
-                        availableModels: aiAssistant.availableModels
-                        onModelChosen: function(m) { aiAssistant.setOcrModel(m) }
-                    }
-                    Button {
-                        text: aiAssistant.testingOcrModel ? qsTr("测试中...") : qsTr("测试")
-                        enabled: !aiAssistant.testingOcrModel
-                        Layout.preferredHeight: 32; leftPadding: 12; rightPadding: 12
-                        onClicked: aiAssistant.testOcrModel()
-                        background: Rectangle { radius: 8; color: parent.hovered ? section.theme.accentSoft : section.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: section.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; height: 1; color: section.theme.divider }
-
-            // 4. Translation Model Selector
-            Item {
-                Layout.fillWidth: true; Layout.preferredHeight: 62
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 10
-                    Text { text: qsTr("翻译模型"); color: section.theme.textPrimary; font.pixelSize: 14; font.weight: Font.Medium }
-                    ModelSelectCombo {
-                        Layout.fillWidth: true
-                        theme: section.theme
-                        selectedModel: aiAssistant.translateModel
-                        availableModels: aiAssistant.availableModels
-                        onModelChosen: function(m) { aiAssistant.setTranslateModel(m) }
-                    }
-                    Button {
-                        text: aiAssistant.testingTranslateModel ? qsTr("测试中...") : qsTr("测试")
-                        enabled: !aiAssistant.testingTranslateModel
-                        Layout.preferredHeight: 32; leftPadding: 12; rightPadding: 12
-                        onClicked: aiAssistant.testTranslateModel()
-                        background: Rectangle { radius: 8; color: parent.hovered ? section.theme.accentSoft : section.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: section.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18; height: 1; color: section.theme.divider }
-
-            // 5. OCR Markdown Output Dir
+            // 3. OCR Markdown Output Dir
             Item {
                 Layout.fillWidth: true; Layout.preferredHeight: 66
                 RowLayout {
