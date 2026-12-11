@@ -46,6 +46,12 @@ ApplicationWindow {
     onClosing: function(close) {
         if (root.handleMobileBack()) {
             close.accepted = false
+            return
+        }
+        if (platformHelper.isWindows && trayIcon.supported && !root.reallyQuit) {
+            close.accepted = false
+            root.hide()
+            trayIcon.showBalloonOnce(qsTr("Lanora 已最小化到托盘"), qsTr("快捷键截图与划词翻译仍在后台运行"))
         }
     }
 
@@ -114,6 +120,28 @@ ApplicationWindow {
 
     property bool screenshotFromChat: false
     property bool screenshotTranslateMode: false
+    property bool wasVisibleBeforeScreenshot: true
+    property bool reallyQuit: false
+
+    Connections {
+        target: trayIcon
+        function onShowMainWindowRequested() {
+            root.show()
+            if (root.visibility === Window.Minimized) root.showNormal()
+            root.raise()
+            root.requestActivate()
+        }
+        function onScreenshotRequested() {
+            root.startWindowsScreenshot(false)
+        }
+        function onTranslateRequested() {
+            translateDialog.openManual()
+        }
+        function onQuitRequested() {
+            root.reallyQuit = true
+            Qt.quit()
+        }
+    }
 
     function runImageOcr(url, forTranslate) {
         root.screenshotTranslateMode = (forTranslate === true)
@@ -145,6 +173,7 @@ ApplicationWindow {
     function startWindowsScreenshot(fromChat) {
         if (!platformHelper.isWindows) return
         root.screenshotFromChat = (fromChat === true)
+        root.wasVisibleBeforeScreenshot = root.visible
         platformHelper.setQuitOnLastWindowClosed(false)
         platformHelper.setWindowTransitionsDisabled(root, true)
         root.visible = false
@@ -152,11 +181,15 @@ ApplicationWindow {
     }
 
     function restoreWindowAfterScreenshot() {
-        root.visible = true
         platformHelper.setWindowTransitionsDisabled(root, false)
-        platformHelper.setQuitOnLastWindowClosed(true)
-        root.raise()
-        root.requestActivate()
+        if (!trayIcon.supported) {
+            platformHelper.setQuitOnLastWindowClosed(true)
+        }
+        if (root.wasVisibleBeforeScreenshot) {
+            root.visible = true
+            root.raise()
+            root.requestActivate()
+        }
     }
 
     // Desktop Wide Layout (Sidebar Rail + Device List + Chat/Settings)

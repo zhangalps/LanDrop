@@ -4,6 +4,7 @@
 #include "platform/AiAssistantController.h"
 #include "platform/AndroidHelper.h"
 #include "platform/WindowsScreenRecorder.h"
+#include "platform/WindowsTrayIcon.h"
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -27,6 +28,10 @@ int main(int argc, char *argv[])
     platformHelper.acquireMulticastLock();
     landrop::WindowsScreenRecorder screenRecorder;
     landrop::AiAssistantController aiAssistant;
+    landrop::WindowsTrayIcon trayIcon;
+    if (trayIcon.isSupported()) {
+        app.setQuitOnLastWindowClosed(false);
+    }
 
     QSettings settings;
     QString localId = settings.value(QStringLiteral("identity/deviceId")).toString();
@@ -119,6 +124,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("platformHelper"), &platformHelper);
     engine.rootContext()->setContextProperty(QStringLiteral("screenRecorder"), &screenRecorder);
     engine.rootContext()->setContextProperty(QStringLiteral("aiAssistant"), &aiAssistant);
+    engine.rootContext()->setContextProperty(QStringLiteral("trayIcon"), &trayIcon);
 
     QObject::connect(
         &engine,

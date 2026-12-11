@@ -64,6 +64,8 @@ set(LANDROP_CORE_SOURCES
     src/platform/PdfPageRenderer.cpp
     src/platform/GlobalHotkeyWatcher.h
     src/platform/GlobalHotkeyWatcher.cpp
+    src/platform/WindowsTrayIcon.h
+    src/platform/WindowsTrayIcon.cpp
     src/platform/AiAssistantController.h
     src/platform/AiAssistantController.cpp
     src/platform/DxgiScreenGrabber.h
