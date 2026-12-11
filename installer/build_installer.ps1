@@ -5,7 +5,7 @@ param(
     [string]$QtBinDir = "F:\Qt\6.12.0\mingw_64\bin",
     [string]$MinGwBinDir = "F:\Qt\Tools\mingw1310_64\bin",
     [string]$CMakeBinDir = "F:\Qt\Tools\CMake_64\bin",
-    [string]$Version = "1.1.0",
+    [string]$Version = "1.2.0",
     [string]$ApkPath = "",
     [string]$FfmpegExePath = "",
     [switch]$SkipFfmpeg
@@ -56,7 +56,7 @@ foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll
     if (Test-Path $dllPath) { Copy-Item $dllPath $DistAppDir -Force }
 }
 
-foreach ($req in @("Lanora.exe", "Qt6Core.dll", "Qt6Multimedia.dll")) {
+foreach ($req in @("Lanora.exe", "Qt6Core.dll", "Qt6Network.dll", "Qt6Multimedia.dll")) {
     if (-not (Test-Path (Join-Path $DistAppDir $req))) {
         throw "Required runtime file missing from deployment: $req"
     }
@@ -109,7 +109,7 @@ if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) 
 }
 
 if ($iscc) {
-    & $iscc (Join-Path $PSScriptRoot "LanDrop.iss")
+    & $iscc "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "LanDrop.iss")
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 } elseif (Test-Path $CscExe) {
     $fxDir = Split-Path -Parent $CscExe

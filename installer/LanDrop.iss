@@ -1,6 +1,8 @@
 ; Lanora Windows Installer Script (Inno Setup 6)
 #define MyAppName "Lanora"
-#define MyAppVersion "1.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Lanora"
 #define MyAppExeName "Lanora.exe"
 
