@@ -87,6 +87,8 @@ public:
     Q_INVOKABLE void translateText(const QString &text,
                                    const QString &sourceOrLegacyDir = {},
                                    const QString &targetLang = {});
+    Q_INVOKABLE void suggestNames(const QString &scenario,
+                                  const QString &kind = QStringLiteral("auto"));
     Q_INVOKABLE bool saveMarkdownFile(const QString &content, const QUrl &destUrl);
     Q_INVOKABLE void openLocalPath(const QString &path);
 

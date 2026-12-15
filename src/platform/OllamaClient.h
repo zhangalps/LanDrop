@@ -35,6 +35,11 @@ public:
                        const QString &targetLang,
                        const AiModelProfile &profile,
                        const QString &requestId);
+    void suggestNames(const QString &model,
+                      const QString &scenario,
+                      const QString &kind,
+                      const AiModelProfile &profile,
+                      const QString &requestId);
 
 signals:
     void modelsFetched(bool ok, const QStringList &models, const QString &error);
@@ -48,6 +53,11 @@ private:
                         const AiModelProfile &profile,
                         const QString &requestId,
                         int timeoutMs);
+    void postChatCompletion(const QString &model,
+                            const QJsonArray &messages,
+                            const QJsonObject &options,
+                            const QString &requestId,
+                            bool normalizeCodeTokens);
 
     QString m_baseUrl = QStringLiteral("http://127.0.0.1:11434");
     QNetworkAccessManager *m_nam = nullptr;

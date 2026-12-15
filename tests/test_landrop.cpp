@@ -556,6 +556,14 @@ private slots:
         QVERIFY(!zhEnOut.isEmpty());
         QVERIFY(zhEnOut != QStringLiteral("需求与变更"));
 
+        ai.suggestNames(QStringLiteral("修复大文件传输断网崩溃"), QStringLiteral("branch"));
+        QTRY_VERIFY_WITH_TIMEOUT(trSpy.count() == 3, 120000);
+        QVERIFY(trSpy.at(2).at(0).toBool());
+        const QString namingOut = trSpy.at(2).at(1).toString().trimmed();
+        QVERIFY(namingOut.contains(QStringLiteral("1.")));
+        QVERIFY(namingOut.contains(QStringLiteral("2.")));
+        QVERIFY(namingOut.contains(QStringLiteral("3.")));
+
         // 2. Live Image -> Markdown OCR via longwayxu/xiaomi-ocr-0:bf16
         const QString imgPath = outDir.filePath(QStringLiteral("ocr_sample.png"));
         QImage img(480, 140, QImage::Format_ARGB32);

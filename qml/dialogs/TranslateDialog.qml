@@ -185,14 +185,16 @@ Window {
                     TextArea {
                         id: sourceArea
                         width: parent.width
-                        placeholderText: qsTr("输入或粘贴需要翻译的文本（Ctrl+Enter 翻译）...")
+                        placeholderText: qsTr("输入或粘贴需要翻译的文本（Enter 立即翻译，Shift+Enter 换行）...")
                         placeholderTextColor: dlg.theme.textMuted
                         color: dlg.theme.textPrimary; font.pixelSize: 13
                         wrapMode: TextArea.Wrap; selectByMouse: true; background: null; padding: 4
                         Keys.onPressed: function(e) {
-                            if ((e.modifiers & Qt.ControlModifier) && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {
+                            if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) {
                                 e.accepted = true
-                                aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
+                                if (!aiAssistant.busyTranslate && sourceArea.text.trim().length > 0) {
+                                    aiAssistant.translateText(sourceArea.text, aiAssistant.sourceLanguage, aiAssistant.targetLanguage)
+                                }
                             }
                         }
                     }

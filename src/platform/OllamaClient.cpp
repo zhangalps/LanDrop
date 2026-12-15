@@ -325,6 +325,83 @@ void OllamaClient::translateText(const QString &model,
     options.insert(QStringLiteral("repeat_penalty"), profile.repeatPenalty);
     options.insert(QStringLiteral("num_predict"), profile.numPredict);
 
+    postChatCompletion(model, messages, options, requestId, true);
+}
+
+void OllamaClient::suggestNames(const QString &model,
+                                const QString &scenario,
+                                const QString &kind,
+                                const AiModelProfile &profile,
+                                const QString &requestId)
+{
+    const QString trimmed = scenario.trimmed();
+    if (trimmed.isEmpty()) {
+        emit translationFinished(requestId, false, {}, QStringLiteral("请输入使用场景描述"));
+        return;
+    }
+
+    QString kindInstruction;
+    QString kindLabel;
+    if (kind == QLatin1String("branch")) {
+        kindLabel = QStringLiteral("Git 分支名");
+        kindInstruction = QStringLiteral(
+            "Target type: Git branch name. Use standard prefixes (feat/, fix/, refactor/, perf/, chore/) with lowercase kebab-case.");
+    } else if (kind == QLatin1String("variable")) {
+        kindLabel = QStringLiteral("程序变量/函数名");
+        kindInstruction = QStringLiteral(
+            "Target type: program variable/function identifier. Use clean, idiomatic camelCase (or is/has/can for booleans, verb+noun for functions).");
+    } else {
+        kindLabel = QStringLiteral("Git 分支名或程序变量名（按场景自动判断）");
+        kindInstruction = QStringLiteral(
+            "Target type: infer from the scenario whether the user needs a Git branch name (prefix + kebab-case) or a program variable/function name (camelCase).");
+    }
+
+    const QString sysPrompt = QStringLiteral(
+        "你是一个资深软件工程师与命名专家。请根据用户输入的使用场景，推荐正好 3 个地道、简洁、语义准确的英文命名，并给出每个命名的中文推荐理由。\n"
+        "%1\n"
+        "严格按以下格式输出（不要添加开场白、总结或 Markdown 代码块）：\n"
+        "1. <英文命名>\n"
+        "   理由：<简明中文理由>\n"
+        "2. <英文命名>\n"
+        "   理由：<简明中文理由>\n"
+        "3. <英文命名>\n"
+        "   理由：<简明中文理由>").arg(kindInstruction);
+
+    QJsonArray messages;
+    messages.append(makeChatMessage(QStringLiteral("system"), sysPrompt));
+    messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("类型：Git 分支名\n使用场景：修复大文件传输中途断网导致的内存泄漏")));
+    messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral(
+        "1. fix/large-file-transfer-memory-leak\n"
+        "   理由：使用 fix/ 前缀明确缺陷修复类型，直观描述大文件传输内存泄漏问题。\n"
+        "2. fix/resume-disconnect-leak\n"
+        "   理由：突出断网重连场景下的资源泄漏，简洁易读。\n"
+        "3. bugfix/stream-disconnect-cleanup\n"
+        "   理由：强调流式传输断开时的内存清理逻辑，便于团队检索。")));
+    messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("类型：程序变量名\n使用场景：记录当前正在重连的设备数量")));
+    messages.append(makeChatMessage(QStringLiteral("assistant"), QStringLiteral(
+        "1. reconnectingDeviceCount\n"
+        "   理由：camelCase 命名规范，Count 结尾清晰表达整型数量含义。\n"
+        "2. activeReconnectCount\n"
+        "   理由：强调“正在进行中”的重连计数，语义准确无歧义。\n"
+        "3. pendingDeviceReconnects\n"
+        "   理由：偏状态统计风格，适合监控或调度模块使用。")));
+    messages.append(makeChatMessage(QStringLiteral("user"), QStringLiteral("类型：%1\n使用场景：%2").arg(kindLabel, trimmed)));
+
+    QJsonObject options;
+    options.insert(QStringLiteral("temperature"), qMax(profile.temperature, 0.3));
+    options.insert(QStringLiteral("top_p"), profile.topP);
+    options.insert(QStringLiteral("repeat_penalty"), qMax(profile.repeatPenalty, 1.05));
+    options.insert(QStringLiteral("num_predict"), qMin(profile.numPredict, 512));
+
+    postChatCompletion(model, messages, options, requestId, false);
+}
+
+void OllamaClient::postChatCompletion(const QString &model,
+                                      const QJsonArray &messages,
+                                      const QJsonObject &options,
+                                      const QString &requestId,
+                                      bool normalizeCodeTokens)
+{
     QJsonObject payload;
     payload.insert(QStringLiteral("model"), model);
     payload.insert(QStringLiteral("stream"), false);
@@ -336,7 +413,7 @@ void OllamaClient::translateText(const QString &model,
     req.setTransferTimeout(90000);
 
     QNetworkReply *reply = m_nam->post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId, normalizeCodeTokens]() {
         const QByteArray body = reply->readAll();
         const bool netOk = (reply->error() == QNetworkReply::NoError);
         const QString err = netOk ? QString() : extractErrorMessage(reply, body);
@@ -346,7 +423,10 @@ void OllamaClient::translateText(const QString &model,
             emit translationFinished(requestId, false, {}, err);
             return;
         }
-        emit translationFinished(requestId, true, postprocessTranslationOutput(extractChatContent(body)), {});
+        const QString content = extractChatContent(body);
+        emit translationFinished(requestId, true,
+                                 normalizeCodeTokens ? postprocessTranslationOutput(content) : content.trimmed(),
+                                 {});
     });
 }
 

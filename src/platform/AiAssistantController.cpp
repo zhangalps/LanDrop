@@ -524,6 +524,14 @@ void AiAssistantController::translateText(const QString &text,
     m_ollama->translateText(m_translateModel, text, src, tgt, profile, QStringLiteral("translate"));
 }
 
+void AiAssistantController::suggestNames(const QString &scenario, const QString &kind)
+{
+    m_busyTranslate = true;
+    emit busyStateChanged();
+    const AiModelProfile profile = AiModelProfileStore::load(m_translateModel, QStringLiteral("translate"));
+    m_ollama->suggestNames(m_translateModel, scenario, kind, profile, QStringLiteral("naming"));
+}
+
 bool AiAssistantController::saveMarkdownFile(const QString &content, const QUrl &destUrl)
 {
     const QString path = toLocalPath(destUrl);
