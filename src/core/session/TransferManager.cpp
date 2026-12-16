@@ -69,6 +69,7 @@ void TransferManager::unregisterSharedFile(const QString &transferId)
 }
 
 QString TransferManager::activePeerName() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->peerName() : QString{}; }
+QString TransferManager::activePeerPlatform() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->peerPlatform() : QString{}; }
 QString TransferManager::activePeerIp() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->peerIp() : QString{}; }
 int TransferManager::activePeerState() const { auto *s = sessionForPeer(m_activePeerId); return s ? static_cast<int>(s->state()) : 0; }
 QObject *TransferManager::activeMessageModel() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->messages() : nullptr; }
@@ -77,6 +78,12 @@ QString TransferManager::incomingPeerId() const { return m_pendingQueue.isEmpty(
 QString TransferManager::incomingPeerName() const { return m_pendingQueue.isEmpty() ? QString{} : m_pendingQueue.first().peerName; }
 QString TransferManager::incomingPeerPlatform() const { return m_pendingQueue.isEmpty() ? QString{} : m_pendingQueue.first().platform; }
 PeerSession *TransferManager::sessionForPeer(const QString &peerId) const { return m_sessions.value(peerId, nullptr); }
+
+bool TransferManager::sendRemotePacket(const QString &peerId, MsgType type, const QByteArray &payload, bool dropIfCongested)
+{
+    PeerSession *s = sessionForPeer(peerId);
+    return s ? s->sendRemotePacket(type, payload, dropIfCongested) : false;
+}
 
 PeerSession *TransferManager::ensureSession(const QString &peerId, const QString &peerName, const QString &platform)
 {
@@ -110,6 +117,7 @@ PeerSession *TransferManager::ensureSession(const QString &peerId, const QString
             emit connectionFailed(reason);
         });
         connect(session, &PeerSession::fileTransferCompleted, this, &TransferManager::fileTransferCompleted);
+        connect(session, &PeerSession::remotePacketReceived, this, &TransferManager::remotePacketReceived);
     } else {
         session->setPeerInfo(peerName, platform);
     }

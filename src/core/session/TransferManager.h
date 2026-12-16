@@ -15,6 +15,7 @@ class TransferManager : public QObject
     Q_OBJECT
     Q_PROPERTY(QString activePeerId READ activePeerId NOTIFY activePeerChanged)
     Q_PROPERTY(QString activePeerName READ activePeerName NOTIFY activePeerChanged)
+    Q_PROPERTY(QString activePeerPlatform READ activePeerPlatform NOTIFY activePeerChanged)
     Q_PROPERTY(QString activePeerIp READ activePeerIp NOTIFY activePeerChanged)
     Q_PROPERTY(int activePeerState READ activePeerState NOTIFY activePeerStateChanged)
     Q_PROPERTY(QObject *activeMessageModel READ activeMessageModel NOTIFY activePeerChanged)
@@ -44,6 +45,7 @@ public:
 
     QString activePeerId() const { return m_activePeerId; }
     QString activePeerName() const;
+    QString activePeerPlatform() const;
     QString activePeerIp() const;
     int activePeerState() const;
     QObject *activeMessageModel() const;
@@ -54,6 +56,7 @@ public:
     QString incomingPeerPlatform() const;
 
     PeerSession *sessionForPeer(const QString &peerId) const;
+    bool sendRemotePacket(const QString &peerId, MsgType type, const QByteArray &payload, bool dropIfCongested = false);
 
     Q_INVOKABLE void connectToDevice(const QString &deviceId,
                                      const QString &deviceName,
@@ -82,6 +85,7 @@ signals:
     void connectionFailed(const QString &reason);
     void fileTransferCompleted(const QString &peerId, const QString &msgId, const QString &savedPath);
     void incomingGroupJoin(QTcpSocket *socket, landrop::PacketCodec *codec, const QByteArray &payload);
+    void remotePacketReceived(const QString &peerId, landrop::MsgType type, const QByteArray &payload);
 
 private slots:
     void onNewTcpConnection();

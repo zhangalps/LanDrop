@@ -103,8 +103,11 @@ void PeerSession::reconnectIfDropped()
 void PeerSession::attachSocket(QTcpSocket *socket)
 {
     m_socket = socket;
+    m_socket->setReadBufferSize(0);
     m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     m_socket->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
+    m_socket->setSocketOption(QAbstractSocket::SendBufferSizeSocketOption, kSocketBufferSize);
+    m_socket->setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption, kSocketBufferSize);
     m_codec.reset();
 
     connect(m_socket, &QTcpSocket::connected, this, &PeerSession::onSocketConnected);
@@ -212,6 +215,15 @@ void PeerSession::sendText(const QString &text)
     m_messages.appendMessage(std::move(msg));
 }
 
+bool PeerSession::sendRemotePacket(MsgType type, const QByteArray &payload, bool dropIfCongested)
+{
+    if (m_state != SessionState::Connected || !m_socket) return false;
+    constexpr qint64 kRemoteWriteHighWater = 1536 * 1024;
+    if (dropIfCongested && m_socket->bytesToWrite() > kRemoteWriteHighWater) return false;
+    m_socket->write(PacketCodec::encode(type, payload));
+    return true;
+}
+
 void PeerSession::onPacketReceived(MsgType type, const QByteArray &payload)
 {
     switch (type) {
@@ -247,6 +259,12 @@ void PeerSession::onPacketReceived(MsgType type, const QByteArray &payload)
     case MsgType::FileChunk:    handleIncomingFileChunk(payload); break;
     case MsgType::FileComplete: handleIncomingFileComplete(QJsonDocument::fromJson(payload).object()); break;
     case MsgType::FileCancel:   handleIncomingFileCancel(QJsonDocument::fromJson(payload).object()); break;
+    case MsgType::RemoteControlReq:
+    case MsgType::RemoteControlAck:
+    case MsgType::RemoteVideoFrame:
+    case MsgType::RemoteInputEvent:
+        emit remotePacketReceived(m_peerId, type, payload);
+        break;
     case MsgType::DeviceInfoUpdate: {
         const QJsonObject obj = QJsonDocument::fromJson(payload).object();
         const QString newName = obj.value(QStringLiteral("deviceName")).toString().trimmed();

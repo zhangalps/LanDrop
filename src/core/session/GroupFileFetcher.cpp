@@ -63,7 +63,10 @@ void GroupFileFetcher::fetchFile(QObject *owner,
 
     auto *sock = new QTcpSocket(owner);
     auto *codec = new PacketCodec(sock);
+    sock->setReadBufferSize(0);
     sock->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+    sock->setSocketOption(QAbstractSocket::SendBufferSizeSocketOption, kSocketBufferSize);
+    sock->setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption, kSocketBufferSize);
 
     struct FetchState {
         QString savedPath;
@@ -153,7 +156,10 @@ void GroupFileFetcher::serveFile(QTcpSocket *socket,
         return;
     }
 
+    socket->setReadBufferSize(0);
     socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+    socket->setSocketOption(QAbstractSocket::SendBufferSizeSocketOption, kSocketBufferSize);
+    socket->setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption, kSocketBufferSize);
     const QByteArray rawUuid = uuid.toRfc4122();
     QJsonObject meta{
         {QStringLiteral("transferId"), transferId},
@@ -173,12 +179,14 @@ void GroupFileFetcher::serveFile(QTcpSocket *socket,
                 socket->disconnectFromHost();
                 return;
             }
-            QByteArray chunk(kTransferIdByteSize + static_cast<qsizetype>(kStreamChunkSize), Qt::Uninitialized);
-            std::memcpy(chunk.data(), rawUuid.constData(), kTransferIdByteSize);
-            const qint64 n = file->read(chunk.data() + kTransferIdByteSize, kStreamChunkSize);
+            QByteArray frame(kHeaderSize + kTransferIdByteSize + static_cast<qsizetype>(kStreamChunkSize), Qt::Uninitialized);
+            std::memcpy(frame.data() + kHeaderSize, rawUuid.constData(), kTransferIdByteSize);
+            const qint64 n = file->read(frame.data() + kHeaderSize + kTransferIdByteSize, kStreamChunkSize);
             if (n <= 0) break;
-            chunk.resize(kTransferIdByteSize + static_cast<qsizetype>(n));
-            socket->write(PacketCodec::encode(MsgType::FileChunk, chunk));
+            const quint64 payloadSize = static_cast<quint64>(kTransferIdByteSize) + static_cast<quint64>(n);
+            PacketCodec::writeHeader(frame.data(), MsgType::FileChunk, payloadSize);
+            frame.resize(kHeaderSize + static_cast<qsizetype>(payloadSize));
+            socket->write(frame);
         }
     };
 

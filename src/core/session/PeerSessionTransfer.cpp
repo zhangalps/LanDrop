@@ -144,14 +144,16 @@ void PeerSession::pumpOutgoingFile()
             return;
         }
 
-        QByteArray chunkPayload(kTransferIdByteSize + static_cast<qsizetype>(kStreamChunkSize), Qt::Uninitialized);
-        std::memcpy(chunkPayload.data(), rawUuid.constData(), kTransferIdByteSize);
-        const qint64 n = m_activeOutgoingFile->read(chunkPayload.data() + kTransferIdByteSize, kStreamChunkSize);
+        QByteArray frame(kHeaderSize + kTransferIdByteSize + static_cast<qsizetype>(kStreamChunkSize), Qt::Uninitialized);
+        std::memcpy(frame.data() + kHeaderSize, rawUuid.constData(), kTransferIdByteSize);
+        const qint64 n = m_activeOutgoingFile->read(frame.data() + kHeaderSize + kTransferIdByteSize, kStreamChunkSize);
         if (n < 0) { cancelTransfer(m_activeOutgoing.transferId); return; }
         if (n == 0) continue;
 
-        chunkPayload.resize(kTransferIdByteSize + static_cast<qsizetype>(n));
-        m_socket->write(PacketCodec::encode(MsgType::FileChunk, chunkPayload));
+        const quint64 payloadSize = static_cast<quint64>(kTransferIdByteSize) + static_cast<quint64>(n);
+        PacketCodec::writeHeader(frame.data(), MsgType::FileChunk, payloadSize);
+        frame.resize(kHeaderSize + static_cast<qsizetype>(payloadSize));
+        m_socket->write(frame);
         m_activeOutgoingSent += n;
         m_messages.updateTransferProgress(m_activeOutgoing.transferId, m_activeOutgoingSent);
     }

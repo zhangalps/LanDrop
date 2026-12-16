@@ -13,9 +13,11 @@ Rectangle {
     property string titleText: ""
     property string subtitleText: ""
     property bool isGroupHost: false
+    property bool canRemoteControl: false
 
     signal backClicked()
     signal membersClicked()
+    signal remoteControlClicked()
     signal leaveOrDisconnectClicked()
 
     height: 66
@@ -99,6 +101,14 @@ Rectangle {
                 font.pixelSize: 12
                 elide: Text.ElideRight
             }
+        }
+
+        HeaderIconButton {
+            visible: headerBar.canRemoteControl
+            theme: headerBar.theme
+            iconKind: "devices"
+            tooltipText: qsTr("远程桌面")
+            onClicked: headerBar.remoteControlClicked()
         }
 
         Button {

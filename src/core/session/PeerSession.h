@@ -54,6 +54,7 @@ public:
     void enqueueFile(const QUrl &url);
     void cancelTransfer(const QString &transferId);
     void sendLocalInfoUpdate(const QString &newName);
+    bool sendRemotePacket(MsgType type, const QByteArray &payload, bool dropIfCongested = false);
 
 signals:
     void stateChanged(const QString &peerId, landrop::SessionState newState);
@@ -63,6 +64,7 @@ signals:
     void connectionFailed(const QString &peerId, const QString &reason);
     void fileTransferCompleted(const QString &peerId, const QString &msgId, const QString &savedPath);
     void messageReceived(const QString &peerId);
+    void remotePacketReceived(const QString &peerId, landrop::MsgType type, const QByteArray &payload);
 
 private slots:
     void onSocketConnected();

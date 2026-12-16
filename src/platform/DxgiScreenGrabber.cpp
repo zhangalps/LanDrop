@@ -7,6 +7,7 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <cstring>
+#include <vector>
 #endif
 
 namespace landrop {
@@ -146,16 +147,20 @@ bool DxgiScreenGrabber::ensureStagingTexture(int width, int height)
 #endif
 }
 
-bool DxgiScreenGrabber::grabPhysicalRect(const QRect &physicalRect, QImage &outImage)
+bool DxgiScreenGrabber::grabPhysicalRect(const QRect &physicalRect, QImage &outImage,
+                                         bool *outFrameChanged, QRect *outDirtyRect)
 {
 #ifdef Q_OS_WIN
+    if (outFrameChanged) *outFrameChanged = false;
+    if (outDirtyRect) *outDirtyRect = QRect();
     if (!m_dupl || !m_device || !m_context) return false;
 
     IDXGIResource *desktopRes = nullptr;
     DXGI_OUTDUPL_FRAME_INFO frameInfo{};
-    const HRESULT hr = m_dupl->AcquireNextFrame(0, &frameInfo, &desktopRes);
+    const HRESULT hr = m_dupl->AcquireNextFrame(m_hasCachedFrame ? 0 : 100, &frameInfo, &desktopRes);
     if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
         if (!m_hasCachedFrame) return false;
+        if (outFrameChanged) return true; // Caller can reuse its own cached frame with zero copy.
         const QRect clamped = physicalRect.intersected(QRect(0, 0, m_cachedFullFrame.width(), m_cachedFullFrame.height()));
         if (clamped.isEmpty()) return false;
         outImage = m_cachedFullFrame.copy(clamped);
@@ -164,6 +169,53 @@ bool DxgiScreenGrabber::grabPhysicalRect(const QRect &physicalRect, QImage &outI
     if (FAILED(hr) || !desktopRes) {
         if (hr == DXGI_ERROR_ACCESS_LOST) reset();
         return false;
+    }
+
+    // Cursor-only update (desktop image did not change): avoid 8 MB GPU->CPU copy completely.
+    if (m_hasCachedFrame && frameInfo.LastPresentTime.QuadPart == 0 && frameInfo.TotalMetadataBufferSize == 0) {
+        desktopRes->Release();
+        m_dupl->ReleaseFrame();
+        if (outFrameChanged) return true;
+        const QRect clamped = physicalRect.intersected(QRect(0, 0, m_cachedFullFrame.width(), m_cachedFullFrame.height()));
+        if (clamped.isEmpty()) return false;
+        outImage = m_cachedFullFrame.copy(clamped);
+        return true;
+    }
+
+    QRect hwDirty;
+    bool hasHwDirty = false;
+    if (m_hasCachedFrame && frameInfo.TotalMetadataBufferSize > 0) {
+        std::vector<BYTE> metaBuf(frameInfo.TotalMetadataBufferSize);
+        UINT moveBytes = 0;
+        if (SUCCEEDED(m_dupl->GetFrameMoveRects(static_cast<UINT>(metaBuf.size()),
+                                                reinterpret_cast<DXGI_OUTDUPL_MOVE_RECT *>(metaBuf.data()),
+                                                &moveBytes))) {
+            const UINT moveCount = moveBytes / sizeof(DXGI_OUTDUPL_MOVE_RECT);
+            const auto *moves = reinterpret_cast<const DXGI_OUTDUPL_MOVE_RECT *>(metaBuf.data());
+            for (UINT i = 0; i < moveCount; ++i) {
+                const RECT &dr = moves[i].DestinationRect;
+                const QRect r(dr.left, dr.top, dr.right - dr.left, dr.bottom - dr.top);
+                if (!r.isEmpty()) {
+                    hwDirty = hasHwDirty ? hwDirty.united(r) : r;
+                    hasHwDirty = true;
+                }
+            }
+        }
+        UINT dirtyBytes = 0;
+        if (SUCCEEDED(m_dupl->GetFrameDirtyRects(static_cast<UINT>(metaBuf.size()),
+                                                 reinterpret_cast<RECT *>(metaBuf.data()),
+                                                 &dirtyBytes))) {
+            const UINT dirtyCount = dirtyBytes / sizeof(RECT);
+            const auto *rects = reinterpret_cast<const RECT *>(metaBuf.data());
+            for (UINT i = 0; i < dirtyCount; ++i) {
+                const RECT &dr = rects[i];
+                const QRect r(dr.left, dr.top, dr.right - dr.left, dr.bottom - dr.top);
+                if (!r.isEmpty()) {
+                    hwDirty = hasHwDirty ? hwDirty.united(r) : r;
+                    hasHwDirty = true;
+                }
+            }
+        }
     }
 
     ID3D11Texture2D *desktopTex = nullptr;
@@ -181,24 +233,54 @@ bool DxgiScreenGrabber::grabPhysicalRect(const QRect &physicalRect, QImage &outI
     bool ok = false;
 
     if (ensureStagingTexture(texW, texH)) {
-        m_context->CopyResource(m_staging, desktopTex);
+        const QRect fullRect(0, 0, texW, texH);
+        const QRect clampedDirty = hasHwDirty ? hwDirty.intersected(fullRect) : QRect();
+        const bool canPartialCopy = m_hasCachedFrame && !clampedDirty.isEmpty()
+            && m_cachedFullFrame.size() == QSize(texW, texH)
+            && m_cachedFullFrame.format() == QImage::Format_ARGB32;
+        const QRect copyRect = canPartialCopy ? clampedDirty : fullRect;
+
+        if (canPartialCopy) {
+            D3D11_BOX box{};
+            box.left = static_cast<UINT>(copyRect.left());
+            box.top = static_cast<UINT>(copyRect.top());
+            box.front = 0;
+            box.right = static_cast<UINT>(copyRect.right() + 1);
+            box.bottom = static_cast<UINT>(copyRect.bottom() + 1);
+            box.back = 1;
+            m_context->CopySubresourceRegion(m_staging, 0, box.left, box.top, 0, desktopTex, 0, &box);
+        } else {
+            m_context->CopyResource(m_staging, desktopTex);
+        }
+
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (SUCCEEDED(m_context->Map(m_staging, 0, D3D11_MAP_READ, 0, &mapped))) {
             if (m_cachedFullFrame.size() != QSize(texW, texH) ||
                 m_cachedFullFrame.format() != QImage::Format_ARGB32) {
                 m_cachedFullFrame = QImage(texW, texH, QImage::Format_ARGB32);
+            } else if (!m_cachedFullFrame.isDetached()) {
+                m_cachedFullFrame.detach();
             }
-            const int rowBytes = texW * 4;
-            for (int y = 0; y < texH; ++y) {
-                std::memcpy(m_cachedFullFrame.scanLine(y),
-                            static_cast<const char *>(mapped.pData) + y * mapped.RowPitch,
-                            static_cast<size_t>(rowBytes));
+            const int yStart = canPartialCopy ? copyRect.top() : 0;
+            const int yEnd = canPartialCopy ? copyRect.bottom() : (texH - 1);
+            const int xStart = canPartialCopy ? copyRect.left() : 0;
+            const int copyColsBytes = (canPartialCopy ? copyRect.width() : texW) * 4;
+            for (int y = yStart; y <= yEnd; ++y) {
+                std::memcpy(m_cachedFullFrame.scanLine(y) + xStart * 4,
+                            static_cast<const char *>(mapped.pData) + y * mapped.RowPitch + xStart * 4,
+                            static_cast<size_t>(copyColsBytes));
             }
             m_context->Unmap(m_staging, 0);
             m_hasCachedFrame = true;
-            const QRect clamped = physicalRect.intersected(QRect(0, 0, texW, texH));
+            const QRect clamped = physicalRect.intersected(fullRect);
             if (!clamped.isEmpty()) {
-                outImage = m_cachedFullFrame.copy(clamped);
+                outImage = (clamped == fullRect) ? m_cachedFullFrame : m_cachedFullFrame.copy(clamped);
+                if (outFrameChanged) *outFrameChanged = true;
+                if (outDirtyRect) {
+                    *outDirtyRect = canPartialCopy
+                        ? copyRect.intersected(clamped).translated(-clamped.topLeft())
+                        : QRect(0, 0, clamped.width(), clamped.height());
+                }
                 ok = true;
             }
         }
@@ -208,7 +290,7 @@ bool DxgiScreenGrabber::grabPhysicalRect(const QRect &physicalRect, QImage &outI
     m_dupl->ReleaseFrame();
     return ok;
 #else
-    Q_UNUSED(physicalRect) Q_UNUSED(outImage)
+    Q_UNUSED(physicalRect) Q_UNUSED(outImage) Q_UNUSED(outFrameChanged) Q_UNUSED(outDirtyRect)
     return false;
 #endif
 }

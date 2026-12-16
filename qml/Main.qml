@@ -27,6 +27,13 @@ ApplicationWindow {
     color: appTheme.pageBg
 
     function handleMobileBack() {
+        if (remoteDesktop.viewing || remoteDesktop.requesting) {
+            if (remoteDesktopLoader.item && remoteDesktopLoader.item.handleBackKey && remoteDesktopLoader.item.handleBackKey()) {
+                return true
+            }
+            remoteDesktop.stopControl()
+            return true
+        }
         if (incomingDialog.visible || incomingGroupJoinDialog.visible) {
             return true
         }
@@ -43,15 +50,31 @@ ApplicationWindow {
         return false
     }
 
+    onVisibilityChanged: function(v) {
+        console.log("[MainWin] visibilityChanged ->", v, "visible=", root.visible, "viewing=", remoteDesktop.viewing, "hosting=", remoteDesktop.hosting)
+    }
+
     onClosing: function(close) {
+        console.log("[MainWin] onClosing reallyQuit=", root.reallyQuit, "traySupported=", trayIcon.supported, "viewing=", remoteDesktop.viewing, "hosting=", remoteDesktop.hosting)
         if (root.handleMobileBack()) {
+            console.log("[MainWin] onClosing handled by handleMobileBack")
             close.accepted = false
             return
         }
         if (platformHelper.isWindows && trayIcon.supported && !root.reallyQuit) {
             close.accepted = false
-            root.hide()
-            trayIcon.showBalloonOnce(qsTr("Lanora 已最小化到托盘"), qsTr("快捷键截图与划词翻译仍在后台运行"))
+            console.log("[MainWin] onClosing scheduling hide to tray")
+            Qt.callLater(function() {
+                console.log("[MainWin] Qt.callLater hide start")
+                if (remoteDesktop.viewing || remoteDesktop.requesting) {
+                    console.log("[MainWin] stopping remote control before hide")
+                    remoteDesktop.stopControl()
+                }
+                root.hide()
+                console.log("[MainWin] root.hide() returned, calling showBalloonOnce")
+                trayIcon.showBalloonOnce(qsTr("Lanora 已最小化到托盘"), qsTr("快捷键截图与划词翻译仍在后台运行"))
+                console.log("[MainWin] showBalloonOnce returned")
+            })
         }
     }
 
@@ -510,5 +533,67 @@ ApplicationWindow {
                 transferManager.sendFiles([fileUrl])
         }
         onToastRequested: function(msg) { toastBanner.show(msg) }
+    }
+
+    RemoteRequestDialog {
+        id: remoteRequestDialog
+        theme: appTheme
+    }
+
+    property bool wasFullScreenBeforeRemote: false
+
+    Loader {
+        id: remoteDesktopLoader
+        anchors.fill: parent
+        active: remoteDesktop.viewing || remoteDesktop.requesting
+        z: 90
+        sourceComponent: Component {
+            RemoteDesktopView {
+                anchors.fill: parent
+                theme: appTheme
+                isFullScreen: root.visibility === Window.FullScreen
+                onToggleFullScreenRequested: {
+                    if (root.visibility === Window.FullScreen) root.showNormal()
+                    else root.showFullScreen()
+                }
+            }
+        }
+        onActiveChanged: {
+            if (!active && root.visibility === Window.FullScreen && !root.wasFullScreenBeforeRemote) {
+                root.showNormal()
+            } else if (active) {
+                root.wasFullScreenBeforeRemote = (root.visibility === Window.FullScreen)
+            }
+        }
+    }
+
+    RemoteHostFloatingBar {
+        id: remoteHostFloatingBar
+    }
+
+    Connections {
+        target: remoteDesktop
+        function onStateChanged() {
+            if (platformHelper.isWindows && remoteDesktop.hosting && root.visible && root.visibility !== Window.Minimized) {
+                Qt.callLater(function() {
+                    if (remoteDesktop.hosting && root.visibility !== Window.Minimized) {
+                        root.showMinimized()
+                    }
+                })
+            }
+        }
+        function onIncomingControlRequest(peerId, peerName) {
+            if (!root.visible) root.show()
+            if (root.visibility === Window.Minimized) root.showNormal()
+            root.raise()
+            root.requestActivate()
+            remoteRequestDialog.openForPeer(peerName)
+        }
+        function onSessionEnded(reason) {
+            if (reason && reason.length > 0) toastBanner.show(reason)
+        }
+        function onRemoteError(message) {
+            if (message && message.length > 0) toastBanner.show(message)
+        }
     }
 }

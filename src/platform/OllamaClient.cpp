@@ -122,11 +122,14 @@ QString extractChatContent(const QByteArray &raw)
     if (!doc.isObject()) return {};
     const QJsonObject root = doc.object();
     const QJsonObject msg = root.value(QStringLiteral("message")).toObject();
-    QString content = msg.value(QStringLiteral("content")).toString().trimmed();
-    if (content.isEmpty()) {
-        content = root.value(QStringLiteral("response")).toString().trimmed();
+    QString content = msg.value(QStringLiteral("content")).toString();
+    if (content.trimmed().isEmpty()) {
+        content = root.value(QStringLiteral("response")).toString();
     }
-    return content;
+    // Strip any residual <think>...</think> blocks emitted by reasoning models on older Ollama versions.
+    static const QRegularExpression thinkBlockRe(QStringLiteral(R"(<think>[\s\S]*?</think>)"));
+    content.remove(thinkBlockRe);
+    return content.trimmed();
 }
 
 QString extractErrorMessage(QNetworkReply *reply, const QByteArray &body)
@@ -405,6 +408,7 @@ void OllamaClient::postChatCompletion(const QString &model,
     QJsonObject payload;
     payload.insert(QStringLiteral("model"), model);
     payload.insert(QStringLiteral("stream"), false);
+    payload.insert(QStringLiteral("think"), false);
     payload.insert(QStringLiteral("options"), options);
     payload.insert(QStringLiteral("messages"), messages);
 

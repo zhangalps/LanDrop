@@ -98,6 +98,8 @@ Rectangle {
             isConnected: chatPane.isConnected
             isPendingOutgoing: chatPane.isPendingOutgoing
             isGroupHost: groupManager.activeGroupIsHost
+            canRemoteControl: !chatPane.isGroupChat && chatPane.isConnected
+                              && (transferManager.activePeerPlatform === "windows" || transferManager.activePeerPlatform === "direct")
             avatarSeed: chatPane.isGroupChat ? groupManager.activeGroupId : transferManager.activePeerId
             titleText: chatPane.isGroupChat ? groupManager.activeGroupName : transferManager.activePeerName
             subtitleText: {
@@ -113,6 +115,7 @@ Rectangle {
             }
             onBackClicked: chatPane.backRequested()
             onMembersClicked: membersDialog.open()
+            onRemoteControlClicked: remoteDesktop.requestControl(transferManager.activePeerId, transferManager.activePeerName)
             onLeaveOrDisconnectClicked: {
                 if (chatPane.isGroupChat) {
                     groupManager.leaveOrDisbandActiveGroup()

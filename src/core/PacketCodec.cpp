@@ -12,15 +12,20 @@ PacketCodec::PacketCodec(QObject *parent)
 {
 }
 
+void PacketCodec::writeHeader(char *frameData, MsgType type, quint64 payloadSize)
+{
+    qToBigEndian<quint32>(kProtocolMagic, frameData);
+    frameData[4] = static_cast<char>(static_cast<quint8>(type));
+    qToBigEndian<quint64>(payloadSize, frameData + 5);
+}
+
 QByteArray PacketCodec::encode(MsgType type, const QByteArray &payload)
 {
     QByteArray frame;
     frame.resize(kHeaderSize + payload.size());
 
     char *raw = frame.data();
-    qToBigEndian<quint32>(kProtocolMagic, raw);
-    raw[4] = static_cast<char>(static_cast<quint8>(type));
-    qToBigEndian<quint64>(static_cast<quint64>(payload.size()), raw + 5);
+    writeHeader(raw, type, static_cast<quint64>(payload.size()));
 
     if (!payload.isEmpty()) {
         std::memcpy(raw + kHeaderSize, payload.constData(), static_cast<size_t>(payload.size()));
@@ -37,6 +42,7 @@ void PacketCodec::reset()
 {
     m_state = ParseState::ReadingHeader;
     m_buffer.clear();
+    m_readPos = 0;
     m_expectedPayloadLength = 0;
 }
 
@@ -46,15 +52,20 @@ void PacketCodec::feed(const QByteArray &data)
         return;
     }
 
+    if (m_readPos == m_buffer.size()) {
+        m_buffer.clear();
+        m_readPos = 0;
+    }
     m_buffer.append(data);
 
     while (true) {
+        const qsizetype available = m_buffer.size() - m_readPos;
         if (m_state == ParseState::ReadingHeader) {
-            if (m_buffer.size() < kHeaderSize) {
-                return;
+            if (available < kHeaderSize) {
+                break;
             }
 
-            const char *raw = m_buffer.constData();
+            const char *raw = m_buffer.constData() + m_readPos;
             const quint32 magic = qFromBigEndian<quint32>(raw);
             if (magic != kProtocolMagic) {
                 reset();
@@ -72,23 +83,32 @@ void PacketCodec::feed(const QByteArray &data)
 
             m_currentType = static_cast<MsgType>(typeVal);
             m_expectedPayloadLength = payloadLen;
-            m_buffer.remove(0, kHeaderSize);
+            m_readPos += kHeaderSize;
             m_state = ParseState::ReadingPayload;
         }
 
         if (m_state == ParseState::ReadingPayload) {
-            if (static_cast<quint64>(m_buffer.size()) < m_expectedPayloadLength) {
-                return;
+            const qsizetype payloadAvail = m_buffer.size() - m_readPos;
+            if (static_cast<quint64>(payloadAvail) < m_expectedPayloadLength) {
+                break;
             }
 
             const auto len = static_cast<qsizetype>(m_expectedPayloadLength);
-            const QByteArray payload = m_buffer.left(len);
-            m_buffer.remove(0, len);
+            const QByteArray payload(m_buffer.constData() + m_readPos, len);
+            m_readPos += len;
             m_state = ParseState::ReadingHeader;
             m_expectedPayloadLength = 0;
 
             emit packetReceived(m_currentType, payload);
         }
+    }
+
+    if (m_readPos == m_buffer.size()) {
+        m_buffer.clear();
+        m_readPos = 0;
+    } else if (m_readPos >= 65536 && m_readPos * 2 >= m_buffer.size()) {
+        m_buffer.remove(0, m_readPos);
+        m_readPos = 0;
     }
 }
 

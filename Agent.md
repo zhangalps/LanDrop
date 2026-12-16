@@ -56,3 +56,6 @@
     ├── Main.qml                # 响应式主窗口（自动适配桌面双栏/移动单栏）
     ├── DeviceListPane.qml      # 圆角卡片设备列表与轻量化连接确认弹窗
     └── ChatPane.qml            # 清爽会话流、媒体圆角预览卡片与底部输入栏
+```
+
+- **Windows 构建规范**：Windows 端仅使用 **MSVC**（如 `build\Desktop_Qt_6_12_0_MSVC2022_64bit_Debug`）进行编译与测试验证，**不要使用 MinGW 编译**。

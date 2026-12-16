@@ -23,6 +23,7 @@
 - **REQ-010**：参考 Gemini App 新增设置界面（收敛重命名、在线状态与主题切换）、引入渐变色视觉与全局交互动画 — `Verified (已验证)`
 - **REQ-011**：Windows 平台增加区域截图与截图后 OCR 识别文字功能 — `Verified (已验证)`
 - **REQ-012**：Windows 平台区域/全屏录屏（支持暂停/继续、实时录音开关、光标录制、悬浮控制条、默认视频目录保存与改路径、一键发送） — `Verified (已验证)`
+- **REQ-013**：局域网远程桌面产品级可用性重构与 GPU 硬件 H.264 60 FPS 视频流（Phase 1 + Phase 2） — `Verified (已验证)`
 
 ---
 
@@ -276,6 +277,29 @@ flowchart LR
 
 ---
 
+## REQ-013：局域网远程桌面产品级可用性重构与 GPU 硬件 H.264 视频流
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-16
+- **原始需求**：全面重构远程桌面可用性（被控端同意后自动最小化并显示独立置顶停止条、控制端顶部悬浮栏可自动隐藏/收起/拖动、Windows 一键全屏、快捷组合键、Android 双指缩放与快捷键、30s 请求超时、剪贴板发送），并将视频内核升级为 GPU 硬件 H.264 低延迟 60 FPS 流（兼容旧版 JPEG 自动降级）。
+
+### 1. 分层与模块拆分设计
+- **UI 层组件化（单文件 < 350 行）**：
+  - `qml/components/RemoteHostFloatingBar.qml`：被控端独立置顶、无边框、不抢焦点、可拖拽迷你停止胶囊；同意控制后主窗口自动最小化。
+  - `qml/components/RemoteToolbar.qml`：控制端可自动隐藏/一键折叠成顶部极细拉环的悬浮工具栏，支持左右拖动、图钉固定、全屏切换、快捷组合键菜单、剪贴板发送、流畅/原画切换与编解码模式徽标。
+  - `qml/components/RemoteKeyboardBar.qml`：底部文字发送栏 + 常用快捷键条（`Esc / Tab / 退格 / Ctrl+C / Ctrl+V / Win / Alt+Tab / 方向键`）。
+  - `qml/RemoteDesktopView.qml`：精简为顶层画布骨架，增加 Android 双指捏合缩放（1x~3x）与平移视口、双指滚动与一键重置视角。
+- **Core / 协议层**：
+  - `src/core/remote/RemoteProtocol.h`：利用 `flags` 第 4 位（`0x10`）标识 Annex-B H.264 帧，17 字节包头零改动；握手 `RemoteControlReq` 携带 `codecs: ["h264", "jpeg"]` 协商，旧端无缝降级。
+  - `src/core/remote/RemoteDesktopController.h/.cpp`：增加 30 秒请求超时定时器、组合键发送 `sendKeyCombo()`、剪贴板发送与 H.264/JPEG 能力协商及当前编码器显示。
+  - `src/core/remote/RemoteVideoDecoder.h/.cpp`：后台解码线程按包标志自动路由到硬件 H.264 解码器或 JPEG/PNG 解码器，直接输出 `NV12` / `BGRA8888` `QVideoFrame`。
+- **Platform 硬件编解码层**：
+  - `src/platform/WindowsH264Encoder.h/.cpp`：自动探测 `h264_nvenc → h264_qsv → h264_amf → h264_mf → libx264` 低延迟无 B 帧 Annex-B H.264 编码器，独立读线程切分完整 AU（合并 SPS/PPS + IDR）。
+  - `src/platform/WindowsH264Decoder.h/.cpp`：Windows 原生 MediaFoundation `CLSID_CMSH264DecoderMFT` 低延迟硬件解码器，直接输出 NV12。
+  - `src/platform/AndroidH264Decoder.h/.cpp`：Android NDK `AMediaCodec` 硬件 H.264 解码器（非 Android 平台空实现隔离）。
+
+---
+
 ## REQ-009：聊天记录中的图片支持复制并粘贴到其他应用
 
 - **当前状态**：`Verified (已验证)`
@@ -357,3 +381,26 @@ flowchart LR
 ### 2. 变更追溯与验证
 - 关联文件：[FfmpegPipeEncoder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.h)、[FfmpegPipeEncoder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/FfmpegPipeEncoder.cpp)、[ScreenRecordUtils.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.h)、[ScreenRecordUtils.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/ScreenRecordUtils.cpp)、[WindowsScreenRecorder.h](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.h)、[WindowsScreenRecorder.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/platform/WindowsScreenRecorder.cpp)、[ScreenRecordSelector.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordSelector.qml)、[RecordingBorderWindow.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingBorderWindow.qml)、[RecordingControlBar.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/RecordingControlBar.qml)、[ScreenRecordCoordinator.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/components/ScreenRecordCoordinator.qml)、[RecordingSaveDialog.qml](file:///e:/projects/qt_projects/SimpleTrans/qml/dialogs/RecordingSaveDialog.qml)、[CMakeLists.txt](file:///e:/projects/qt_projects/SimpleTrans/CMakeLists.txt)、[main.cpp](file:///e:/projects/qt_projects/SimpleTrans/src/main.cpp)、[test_landrop.cpp](file:///e:/projects/qt_projects/SimpleTrans/tests/test_landrop.cpp)
 - 自动化验证：`LanDropTests::testWindowsScreenRecorderLifecycle`（含 `ffmpeg_yuv444p` 无麦 `2560x1600` 与有麦 `640x480` 完整录屏/暂停/继续/停止/导出）通过，MinGW 全量 13/13 单元测试通过，MSVC2022 Debug 同步验证通过。
+
+---
+
+## REQ-013：局域网远程桌面产品级可用性重构与 GPU 硬件 H.264 视频流
+
+- **当前状态**：`Verified (已验证)`
+- **提出时间**：2026-12-16
+- **原始需求**：全面重构远程桌面可用性（被控端同意后自动最小化并显示独立置顶停止条、控制端顶部悬浮栏可自动隐藏/收起/拖动、Windows 一键全屏、快捷组合键、Android 双指缩放与快捷键、30s 请求超时、剪贴板发送），并将视频内核升级为 GPU 硬件 H.264 低延迟 60 FPS 流（兼容旧版 JPEG 自动降级）。
+
+### 1. 分层与模块拆分设计
+- **UI 层组件化（单文件 < 350 行）**：
+  - `qml/components/RemoteHostFloatingBar.qml`：被控端独立置顶、无边框、不抢焦点、可拖拽迷你停止胶囊；同意控制后主窗口自动最小化。
+  - `qml/components/RemoteToolbar.qml`：控制端可自动隐藏/一键折叠成顶部极细拉环的悬浮工具栏，支持左右拖动、图钉固定、全屏切换、快捷组合键菜单、剪贴板发送、流畅/原画切换与编解码模式徽标。
+  - `qml/components/RemoteKeyboardBar.qml`：底部文字发送栏 + 常用快捷键条（`Esc / Tab / 退格 / Ctrl+C / Ctrl+V / Win / Alt+Tab / 方向键`）。
+  - `qml/RemoteDesktopView.qml`：精简为顶层画布骨架，增加 Android 双指捏合缩放（1x~3x）与平移视口、双指滚动与一键重置视角。
+- **Core / 协议层**：
+  - `src/core/remote/RemoteProtocol.h`：利用 `flags` 第 4 位（`0x10`）标识 Annex-B H.264 帧，17 字节包头零改动；握手 `RemoteControlReq` 携带 `codecs: ["h264", "jpeg"]` 协商，旧端无缝降级。
+  - `src/core/remote/RemoteDesktopController.h/.cpp`：增加 30 秒请求超时定时器、组合键发送 `sendKeyCombo()`、剪贴板发送与 H.264/JPEG 能力协商及当前编码器显示。
+  - `src/core/remote/RemoteVideoDecoder.h/.cpp`：后台解码线程按包标志自动路由到硬件 H.264 解码器或 JPEG/PNG 解码器，直接输出 `NV12` / `BGRA8888` `QVideoFrame`。
+- **Platform 硬件编解码层**：
+  - `src/platform/WindowsH264Encoder.h/.cpp`：自动探测 `h264_nvenc → h264_qsv → h264_amf → h264_mf → libx264` 低延迟无 B 帧 Annex-B H.264 编码器，独立读线程切分完整 AU（合并 SPS/PPS + IDR）。
+  - `src/platform/WindowsH264Decoder.h/.cpp`：Windows 原生 MediaFoundation `CLSID_CMSH264DecoderMFT` 低延迟硬件解码器，直接输出 NV12。
+  - `src/platform/AndroidH264Decoder.h/.cpp`：Android NDK `AMediaCodec` 硬件 H.264 解码器（非 Android 平台空实现隔离）。

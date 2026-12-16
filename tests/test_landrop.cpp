@@ -1,5 +1,7 @@
 #include "core/DeviceDiscovery.h"
 #include "core/PacketCodec.h"
+#include "core/remote/RemoteDesktopController.h"
+#include "core/remote/RemoteProtocol.h"
 #include "core/Protocol.h"
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
@@ -600,6 +602,73 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(testSpy.count() >= 2, 120000);
         QCOMPARE(testSpy.last().at(0).toString(), QStringLiteral("ocr"));
         QVERIFY(testSpy.last().at(2).toBool());
+    }
+
+    void testRemoteDesktopProtocolAndLoopback()
+    {
+        RemoteVideoFrameData vf;
+        vf.seq = 42;
+        vf.screenW = 1280;
+        vf.screenH = 720;
+        vf.rectX = 100;
+        vf.rectY = 200;
+        vf.rectW = 320;
+        vf.rectH = 180;
+        vf.keyFrame = false;
+        vf.jpegBytes = QByteArray("FAKEJPEGDATA");
+
+        const QByteArray encodedVf = RemoteProtocol::encodeVideoFrame(vf);
+        RemoteVideoFrameData decodedVf;
+        QVERIFY(RemoteProtocol::decodeVideoFrame(encodedVf, decodedVf));
+        QCOMPARE(decodedVf.seq, 42U);
+        QCOMPARE(decodedVf.screenW, static_cast<quint16>(1280));
+        QCOMPARE(decodedVf.rectX, static_cast<quint16>(100));
+        QCOMPARE(decodedVf.keyFrame, false);
+        QCOMPARE(decodedVf.jpegBytes, QByteArray("FAKEJPEGDATA"));
+
+        RemoteInputEventData ev;
+        ev.kind = RemoteInputKind::TextInput;
+        ev.nx = 0.25f;
+        ev.ny = 0.75f;
+        ev.param1 = 1;
+        ev.param2 = 120;
+        ev.text = QStringLiteral("Lanora远程控制");
+
+        const QByteArray encodedEv = RemoteProtocol::encodeInputEvent(ev);
+        RemoteInputEventData decodedEv;
+        QVERIFY(RemoteProtocol::decodeInputEvent(encodedEv, decodedEv));
+        QCOMPARE(decodedEv.kind, RemoteInputKind::TextInput);
+        QVERIFY(qAbs(decodedEv.nx - 0.25f) < 0.001f);
+        QCOMPARE(decodedEv.text, QStringLiteral("Lanora远程控制"));
+
+        TransferManager hostTm(QStringLiteral("host-r"), QStringLiteral("HostPC"), QStringLiteral("windows"));
+        TransferManager viewerTm(QStringLiteral("view-r"), QStringLiteral("ViewerPhone"), QStringLiteral("android"));
+        QVERIFY(hostTm.startServer(0));
+        QVERIFY(viewerTm.startServer(0));
+
+        RemoteDesktopController hostCtrl(&hostTm);
+        RemoteDesktopController viewerCtrl(&viewerTm);
+
+        QSignalSpy incSpy(&hostCtrl, &RemoteDesktopController::incomingControlRequest);
+
+        viewerTm.connectToDevice(QStringLiteral("host-r"), QStringLiteral("HostPC"), QStringLiteral("windows"),
+                                 QStringLiteral("127.0.0.1"), hostTm.serverPort());
+        QTRY_VERIFY_WITH_TIMEOUT(hostTm.hasIncomingRequest(), 5000);
+        hostTm.acceptIncomingRequest(QStringLiteral("view-r"));
+        QTRY_COMPARE_WITH_TIMEOUT(viewerTm.activePeerState(), static_cast<int>(SessionState::Connected), 5000);
+
+        viewerCtrl.requestControl(QStringLiteral("host-r"), QStringLiteral("HostPC"));
+        QTRY_COMPARE_WITH_TIMEOUT(incSpy.count(), 1, 5000);
+        QCOMPARE(incSpy.first().at(0).toString(), QStringLiteral("view-r"));
+
+        hostCtrl.acceptIncomingControl();
+        QTRY_VERIFY_WITH_TIMEOUT(viewerCtrl.isViewing(), 5000);
+        QVERIFY(hostCtrl.isHosting());
+        QVERIFY(viewerCtrl.remoteWidth() > 0);
+
+        viewerCtrl.stopControl();
+        QTRY_VERIFY_WITH_TIMEOUT(!hostCtrl.isHosting(), 5000);
+        QVERIFY(!viewerCtrl.isViewing());
     }
 };
 

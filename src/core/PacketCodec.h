@@ -17,6 +17,8 @@ public:
 
     static QByteArray encode(MsgType type, const QByteArray &payload);
     static QByteArray encodeJson(MsgType type, const QJsonObject &object);
+    /// Writes header directly into a pre-allocated frame buffer whose payload starts at kHeaderSize.
+    static void writeHeader(char *frameData, MsgType type, quint64 payloadSize);
 
     void feed(const QByteArray &data);
     void reset();
@@ -33,6 +35,7 @@ private:
 
     ParseState m_state = ParseState::ReadingHeader;
     QByteArray m_buffer;
+    qsizetype m_readPos = 0;
     MsgType m_currentType = MsgType::Heartbeat;
     quint64 m_expectedPayloadLength = 0;
 };

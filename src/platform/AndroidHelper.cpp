@@ -21,6 +21,12 @@
 
 #include <algorithm>
 
+#ifdef Q_OS_ANDROID
+#include <QCoreApplication>
+#include <QJniEnvironment>
+#include <QJniObject>
+#endif
+
 namespace landrop {
 
 namespace {
@@ -450,6 +456,24 @@ void AndroidHelper::setWindowTransitionsDisabled(QWindow *window, bool disabled)
 void AndroidHelper::setQuitOnLastWindowClosed(bool quit)
 {
     QGuiApplication::setQuitOnLastWindowClosed(quit);
+}
+
+void AndroidHelper::setScreenLandscape(bool landscape)
+{
+#ifdef Q_OS_ANDROID
+    // ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE = 6, SCREEN_ORIENTATION_UNSPECIFIED = -1
+    const jint mode = landscape ? 6 : -1;
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([mode]() {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (activity.isValid()) {
+            activity.callMethod<void>("setRequestedOrientation", "(I)V", mode);
+            QJniEnvironment env;
+            env.checkAndClearExceptions();
+        }
+    });
+#else
+    Q_UNUSED(landscape)
+#endif
 }
 
 QVariantMap AndroidHelper::captureScreenSnapshot()

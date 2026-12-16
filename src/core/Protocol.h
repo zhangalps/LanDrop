@@ -11,9 +11,10 @@ namespace landrop {
 
 inline constexpr quint32 kProtocolMagic = 0x4C445250U; // "LDRP"
 inline constexpr int kHeaderSize = 13;                 // 4B Magic + 1B MsgType + 8B PayloadLength
-inline constexpr qint64 kStreamChunkSize = 64 * 1024;  // 64 KB
-inline constexpr qint64 kSocketWriteHighWater = 256 * 1024; // 256 KB backpressure threshold
-inline constexpr quint64 kMaxFramePayload = 4ULL * 1024ULL * 1024ULL; // 4 MB safety guard
+inline constexpr qint64 kStreamChunkSize = 512 * 1024; // 512 KB high-throughput LAN chunk
+inline constexpr qint64 kSocketWriteHighWater = 4 * 1024 * 1024; // 4 MB backpressure threshold
+inline constexpr int kSocketBufferSize = 4 * 1024 * 1024;        // 4 MB OS TCP send/recv buffer
+inline constexpr quint64 kMaxFramePayload = 16ULL * 1024ULL * 1024ULL; // 16 MB safety guard
 inline constexpr quint16 kDiscoveryPort = 45454;
 inline constexpr quint16 kDefaultTcpPort = 45455;
 inline constexpr int kDiscoveryIntervalMs = 2000;
@@ -39,7 +40,13 @@ enum class MsgType : quint8 {
     GroupFileAnnounce = 0x14,
     GroupFileFetchReq = 0x15,
     GroupLeave        = 0x16,
-    GroupDisband      = 0x17
+    GroupDisband      = 0x17,
+
+    // LAN Remote Desktop (Windows host, Windows/Android viewer)
+    RemoteControlReq  = 0x20,
+    RemoteControlAck  = 0x21,
+    RemoteVideoFrame  = 0x22,
+    RemoteInputEvent  = 0x23
 };
 
 enum class SessionState : int {

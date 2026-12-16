@@ -32,6 +32,12 @@ set(LANDROP_CORE_SOURCES
     # LAN Discovery
     src/core/DeviceDiscovery.h
     src/core/DeviceDiscovery.cpp
+    # Remote Desktop
+    src/core/remote/RemoteProtocol.h
+    src/core/remote/RemoteVideoDecoder.h
+    src/core/remote/RemoteVideoDecoder.cpp
+    src/core/remote/RemoteDesktopController.h
+    src/core/remote/RemoteDesktopController.cpp
     # Sessions & Managers
     src/core/session/PeerSession.h
     src/core/session/PeerSession.cpp
@@ -66,6 +72,16 @@ set(LANDROP_CORE_SOURCES
     src/platform/GlobalHotkeyWatcher.cpp
     src/platform/WindowsTrayIcon.h
     src/platform/WindowsTrayIcon.cpp
+    src/platform/WindowsInputInjector.h
+    src/platform/WindowsInputInjector.cpp
+    src/platform/WindowsRemoteHost.h
+    src/platform/WindowsRemoteHost.cpp
+    src/platform/WindowsH264Encoder.h
+    src/platform/WindowsH264Encoder.cpp
+    src/platform/WindowsH264Decoder.h
+    src/platform/WindowsH264Decoder.cpp
+    src/platform/AndroidH264Decoder.h
+    src/platform/AndroidH264Decoder.cpp
     src/platform/AiAssistantController.h
     src/platform/AiAssistantController.cpp
     src/platform/DxgiScreenGrabber.h
@@ -86,16 +102,20 @@ target_include_directories(LanDropCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
+find_package(Qt6 6.5 REQUIRED COMPONENTS Multimedia)
+
 target_link_libraries(LanDropCore PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Network
+    Qt6::Multimedia
 )
 
 if(WIN32)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Multimedia)
-    target_link_libraries(LanDropCore PUBLIC Qt6::Multimedia d3d11 dxgi)
+    target_link_libraries(LanDropCore PUBLIC d3d11 dxgi winmm mfplat mfuuid wmcodecdspuuid ole32)
     target_compile_definitions(LanDropCore PUBLIC LANDROP_HAS_MULTIMEDIA=1)
+elseif(ANDROID)
+    target_link_libraries(LanDropCore PUBLIC mediandk)
 endif()
 
 if(ANDROID)
@@ -129,6 +149,7 @@ set(LANDROP_QML_FILES
     qml/SettingsPane.qml
     qml/DocumentOcrPane.qml
     qml/TranslatePane.qml
+    qml/RemoteDesktopView.qml
     qml/components/AvatarBadge.qml
     qml/components/DesktopSidebarRail.qml
     qml/components/HeaderIconButton.qml
@@ -150,6 +171,9 @@ set(LANDROP_QML_FILES
     qml/components/DiscoveryEmptyState.qml
     qml/components/ScreenshotOverlay.qml
     qml/components/ScreenRecordSelector.qml
+    qml/components/RemoteHostFloatingBar.qml
+    qml/components/RemoteToolbar.qml
+    qml/components/RemoteKeyboardBar.qml
     qml/components/RecordingBorderWindow.qml
     qml/components/RecordingControlBar.qml
     qml/components/ScreenRecordCoordinator.qml
@@ -166,6 +190,7 @@ set(LANDROP_QML_FILES
     qml/dialogs/TranslateDialog.qml
     qml/dialogs/AdvancedAiDialog.qml
     qml/dialogs/RecordingSaveDialog.qml
+    qml/dialogs/RemoteRequestDialog.qml
 )
 
 foreach(qml_file IN LISTS LANDROP_QML_FILES)

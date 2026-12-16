@@ -23,7 +23,9 @@ public:
     bool initForScreen(int screenX, int screenY);
     /// Captures the physical pixel rect (relative to the duplicated output) into ARGB32 QImage.
     /// Returns false only if DXGI failed/lost and caller should fall back to QScreen::grabWindow.
-    bool grabPhysicalRect(const QRect &physicalRect, QImage &outImage);
+    /// When outDirtyRect is provided, it receives the hardware DWM dirty bounding rect (clamped to physicalRect).
+    bool grabPhysicalRect(const QRect &physicalRect, QImage &outImage,
+                          bool *outFrameChanged = nullptr, QRect *outDirtyRect = nullptr);
     void reset();
 
 private:

@@ -1,4 +1,5 @@
 #include "core/DeviceDiscovery.h"
+#include "core/remote/RemoteDesktopController.h"
 #include "core/session/GroupManager.h"
 #include "core/session/TransferManager.h"
 #include "platform/AiAssistantController.h"
@@ -56,6 +57,7 @@ int main(int argc, char *argv[])
         localId, localName, defaultName, localPlatform, transferManager.serverPort());
 
     landrop::GroupManager groupManager(localId, localName, localPlatform, &transferManager);
+    landrop::RemoteDesktopController remoteDesktop(&transferManager);
 
     // 1v1 session status & live rename sync
     QObject::connect(
@@ -125,6 +127,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("screenRecorder"), &screenRecorder);
     engine.rootContext()->setContextProperty(QStringLiteral("aiAssistant"), &aiAssistant);
     engine.rootContext()->setContextProperty(QStringLiteral("trayIcon"), &trayIcon);
+    engine.rootContext()->setContextProperty(QStringLiteral("remoteDesktop"), &remoteDesktop);
 
     QObject::connect(
         &engine,

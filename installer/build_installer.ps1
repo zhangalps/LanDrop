@@ -5,10 +5,11 @@ param(
     [string]$QtBinDir = "F:\Qt\6.12.0\mingw_64\bin",
     [string]$MinGwBinDir = "F:\Qt\Tools\mingw1310_64\bin",
     [string]$CMakeBinDir = "F:\Qt\Tools\CMake_64\bin",
-    [string]$Version = "1.2.0",
+    [string]$Version = "1.3.0",
     [string]$ApkPath = "",
     [string]$FfmpegExePath = "",
-    [switch]$SkipFfmpeg
+    [switch]$SkipFfmpeg,
+    [switch]$CleanBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +29,10 @@ $CscExe = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $env:Path = "$MinGwBinDir;$QtBinDir;$CMakeBinDir;" + $env:Path
 
 Write-Host "[1/5] Configuring & building Lanora (Release)..." -ForegroundColor Cyan
+if ($CleanBuild -and (Test-Path $BuildDir)) {
+    Write-Host "Cleaning previous Release build directory: $BuildDir" -ForegroundColor Yellow
+    Remove-Item -Recurse -Force $BuildDir
+}
 cmake -S $ProjectRoot -B $BuildDir -G "MinGW Makefiles" `
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_PREFIX_PATH=$QtPrefixPath" `
@@ -56,7 +61,7 @@ foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll
     if (Test-Path $dllPath) { Copy-Item $dllPath $DistAppDir -Force }
 }
 
-foreach ($req in @("Lanora.exe", "Qt6Core.dll", "Qt6Network.dll", "Qt6Multimedia.dll")) {
+foreach ($req in @("Lanora.exe", "Qt6Core.dll", "Qt6Network.dll", "Qt6Multimedia.dll", "Qt6MultimediaQuick.dll")) {
     if (-not (Test-Path (Join-Path $DistAppDir $req))) {
         throw "Required runtime file missing from deployment: $req"
     }
@@ -85,7 +90,7 @@ if (-not $SkipFfmpeg) {
         $ffMb = [Math]::Round((Get-Item $resolvedFfmpeg).Length / 1MB, 1)
         Write-Host "Bundled ffmpeg.exe ($ffMb MB) from: $resolvedFfmpeg" -ForegroundColor Green
     } else {
-        Write-Host "Warning: ffmpeg.exe not found; installer will rely on QMediaRecorder fallback on target PCs." -ForegroundColor Yellow
+        Write-Host "Warning: ffmpeg.exe not found; screen recording will fall back to QMediaRecorder and remote desktop will use JPEG mode." -ForegroundColor Yellow
     }
 }
 
