@@ -14,10 +14,12 @@ Rectangle {
     property string subtitleText: ""
     property bool isGroupHost: false
     property bool canRemoteControl: false
+    property bool speedTesting: false
 
     signal backClicked()
     signal membersClicked()
     signal remoteControlClicked()
+    signal speedTestClicked()
     signal leaveOrDisconnectClicked()
 
     height: 66
@@ -100,6 +102,29 @@ Rectangle {
                 color: headerBar.theme.textMuted
                 font.pixelSize: 12
                 elide: Text.ElideRight
+            }
+        }
+
+        Button {
+            visible: !headerBar.isGroupChat && headerBar.isConnected
+            enabled: !headerBar.speedTesting
+            text: headerBar.speedTesting ? qsTr("测速中...") : qsTr("测速")
+            Layout.preferredHeight: 32
+            leftPadding: 10
+            rightPadding: 10
+            onClicked: headerBar.speedTestClicked()
+
+            background: Rectangle {
+                radius: 10
+                color: parent.hovered ? headerBar.theme.pageBg : "transparent"
+            }
+            contentItem: Text {
+                text: parent.text
+                color: headerBar.speedTesting ? headerBar.theme.textMuted : headerBar.theme.accent
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
         }
 

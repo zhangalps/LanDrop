@@ -100,6 +100,7 @@ Rectangle {
             isGroupHost: groupManager.activeGroupIsHost
             canRemoteControl: !chatPane.isGroupChat && chatPane.isConnected
                               && (transferManager.activePeerPlatform === "windows" || transferManager.activePeerPlatform === "direct")
+            speedTesting: transferManager.activePeerSpeedTesting
             avatarSeed: chatPane.isGroupChat ? groupManager.activeGroupId : transferManager.activePeerId
             titleText: chatPane.isGroupChat ? groupManager.activeGroupName : transferManager.activePeerName
             subtitleText: {
@@ -116,6 +117,10 @@ Rectangle {
             onBackClicked: chatPane.backRequested()
             onMembersClicked: membersDialog.open()
             onRemoteControlClicked: remoteDesktop.requestControl(transferManager.activePeerId, transferManager.activePeerName)
+            onSpeedTestClicked: {
+                chatToast.show(qsTr("正在双向测速 (32 MB)..."))
+                transferManager.startSpeedTest()
+            }
             onLeaveOrDisconnectClicked: {
                 if (chatPane.isGroupChat) {
                     groupManager.leaveOrDisbandActiveGroup()
@@ -334,6 +339,15 @@ Rectangle {
         sequences: [StandardKey.Paste]
         enabled: chatPane.hasActivePeer && chatPane.isConnected && !chatInputBar.inputFocused && !imageViewer.visible
         onActivated: chatInputBar.tryPasteImage()
+    }
+
+    Connections {
+        target: transferManager
+        function onSpeedTestCompleted(peerId, summary) {
+            if (peerId === transferManager.activePeerId && summary.length > 0) {
+                chatToast.show(summary)
+            }
+        }
     }
 
     Rectangle {

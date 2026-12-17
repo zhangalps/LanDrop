@@ -59,6 +59,49 @@ bool WindowsH264Encoder::isAvailable()
 #endif
 }
 
+QStringList WindowsH264Encoder::buildCodecArgs(const QString &enc, int fps, int maxRateKbps)
+{
+    const bool isHw = (enc != QLatin1String("libx264"));
+    QStringList args{
+        QStringLiteral("-pix_fmt"), isHw ? QStringLiteral("nv12") : QStringLiteral("yuv420p"),
+        QStringLiteral("-c:v"), enc,
+        QStringLiteral("-g"), QString::number(qBound(60, fps * 2, 120)),
+        QStringLiteral("-bf"), QStringLiteral("0")
+    };
+
+    if (enc == QLatin1String("h264_nvenc")) {
+        args << QStringLiteral("-preset") << QStringLiteral("p2")
+             << QStringLiteral("-tune") << QStringLiteral("ll")
+             << QStringLiteral("-rc") << QStringLiteral("vbr")
+             << QStringLiteral("-cq") << QStringLiteral("18")
+             << QStringLiteral("-b:v") << QStringLiteral("0")
+             << QStringLiteral("-maxrate") << QStringLiteral("%1k").arg(maxRateKbps)
+             << QStringLiteral("-bufsize") << QStringLiteral("%1k").arg(maxRateKbps)
+             << QStringLiteral("-zerolatency") << QStringLiteral("1");
+    } else if (enc == QLatin1String("h264_qsv")) {
+        args << QStringLiteral("-preset") << QStringLiteral("veryfast")
+             << QStringLiteral("-async_depth") << QStringLiteral("1")
+             << QStringLiteral("-global_quality") << QStringLiteral("18")
+             << QStringLiteral("-maxrate") << QStringLiteral("%1k").arg(maxRateKbps)
+             << QStringLiteral("-bufsize") << QStringLiteral("%1k").arg(maxRateKbps);
+    } else if (enc == QLatin1String("h264_amf")) {
+        args << QStringLiteral("-usage") << QStringLiteral("ultralowlatency")
+             << QStringLiteral("-quality") << QStringLiteral("speed")
+             << QStringLiteral("-rc") << QStringLiteral("cqp")
+             << QStringLiteral("-qp_i") << QStringLiteral("18")
+             << QStringLiteral("-qp_p") << QStringLiteral("20");
+    } else {
+        args << QStringLiteral("-preset") << QStringLiteral("ultrafast")
+             << QStringLiteral("-tune") << QStringLiteral("zerolatency")
+             << QStringLiteral("-crf") << QStringLiteral("19")
+             << QStringLiteral("-x264-params") << QStringLiteral("sliced-threads=1:rc-lookahead=0:sync-lookahead=0:bframes=0")
+             << QStringLiteral("-maxrate") << QStringLiteral("%1k").arg(maxRateKbps)
+             << QStringLiteral("-bufsize") << QStringLiteral("%1k").arg(maxRateKbps)
+             << QStringLiteral("-profile:v") << QStringLiteral("baseline");
+    }
+    return args;
+}
+
 QString WindowsH264Encoder::detectBestEncoder(const QString &ffmpegExe)
 {
 #ifdef Q_OS_WIN
@@ -73,37 +116,37 @@ QString WindowsH264Encoder::detectBestEncoder(const QString &ffmpegExe)
     }
     const QByteArray out = probe.readAllStandardOutput();
 
-    // Test hardware encoders with a 1-frame nullsrc dry-run so we only pick one whose GPU driver works.
+    // Test every encoder with the EXACT same codec & output flags used in start() so driver
+    // incompatibilities are caught immediately instead of causing a silent black screen.
     const QStringList candidates{
         QStringLiteral("h264_nvenc"),
         QStringLiteral("h264_qsv"),
         QStringLiteral("h264_amf"),
-        QStringLiteral("h264_mf"),
         QStringLiteral("libx264")
     };
     for (const QString &enc : candidates) {
         if (!out.contains(enc.toLatin1())) continue;
-        if (enc == QLatin1String("libx264")) {
-            s_cachedEncoder = enc;
-            return s_cachedEncoder;
-        }
-        QProcess test;
-        test.start(ffmpegExe, {
+        QStringList testArgs{
             QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
-            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("color=c=black:s=256x256:r=30"),
-            QStringLiteral("-frames:v"), QStringLiteral("1"),
-            QStringLiteral("-pix_fmt"), QStringLiteral("nv12"),
-            QStringLiteral("-c:v"), enc,
-            QStringLiteral("-f"), QStringLiteral("h264"), QStringLiteral("NUL")
-        });
-        if (test.waitForFinished(2500) && test.exitCode() == 0) {
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("color=c=black:s=640x360:r=30"),
+            QStringLiteral("-frames:v"), QStringLiteral("2")
+        };
+        testArgs << buildCodecArgs(enc, 30, 8000);
+        testArgs << QStringLiteral("-bsf:v") << QStringLiteral("h264_metadata=aud=insert")
+                 << QStringLiteral("-flush_packets") << QStringLiteral("1")
+                 << QStringLiteral("-f") << QStringLiteral("h264")
+                 << QStringLiteral("NUL");
+
+        QProcess test;
+        test.start(ffmpegExe, testArgs);
+        if (test.waitForFinished(3000) && test.exitCode() == 0) {
             s_cachedEncoder = enc;
-            qInfo() << "[RemoteH264] Selected hardware encoder:" << s_cachedEncoder;
+            qInfo() << "[RemoteH264] Verified working encoder:" << s_cachedEncoder;
             return s_cachedEncoder;
         }
+        qInfo() << "[RemoteH264] Encoder rejected:" << enc << test.readAllStandardError().trimmed();
     }
-    s_cachedEncoder = QStringLiteral("libx264");
-    qInfo() << "[RemoteH264] Falling back to software encoder: libx264";
+    s_cachedEncoder.clear();
     return s_cachedEncoder;
 #else
     Q_UNUSED(ffmpegExe)
@@ -126,6 +169,7 @@ bool WindowsH264Encoder::start(int width, int height, int fps, int bitrateKbps, 
     m_encoderName = enc;
     m_callback = std::move(callback);
 
+    const int maxRateKbps = qBound(4000, bitrateKbps, 12000);
     QStringList args{
         QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-fflags"), QStringLiteral("nobuffer"),
@@ -135,36 +179,14 @@ bool WindowsH264Encoder::start(int width, int height, int fps, int bitrateKbps, 
         QStringLiteral("-video_size"), QStringLiteral("%1x%2").arg(m_width).arg(m_height),
         QStringLiteral("-framerate"), QString::number(qBound(15, fps, 60)),
         QStringLiteral("-i"), QStringLiteral("pipe:0"),
-        QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
-        QStringLiteral("-c:v"), enc,
-        QStringLiteral("-b:v"), QStringLiteral("%1k").arg(bitrateKbps),
-        QStringLiteral("-maxrate"), QStringLiteral("%1k").arg(bitrateKbps * 3 / 2),
-        QStringLiteral("-bufsize"), QStringLiteral("%1k").arg(bitrateKbps / 2),
-        QStringLiteral("-g"), QString::number(qBound(30, fps * 2, 120)),
-        QStringLiteral("-bf"), QStringLiteral("0")
+        QStringLiteral("-sws_flags"), QStringLiteral("fast_bilinear")
     };
-
-    if (enc == QLatin1String("h264_nvenc")) {
-        args << QStringLiteral("-preset") << QStringLiteral("p1")
-             << QStringLiteral("-tune") << QStringLiteral("ull")
-             << QStringLiteral("-zerolatency") << QStringLiteral("1")
-             << QStringLiteral("-repeat-headers") << QStringLiteral("1");
-    } else if (enc == QLatin1String("h264_qsv")) {
-        args << QStringLiteral("-preset") << QStringLiteral("veryfast")
-             << QStringLiteral("-low_power") << QStringLiteral("1");
-    } else if (enc == QLatin1String("h264_amf")) {
-        args << QStringLiteral("-usage") << QStringLiteral("ultralowlatency")
-             << QStringLiteral("-quality") << QStringLiteral("speed");
-    } else if (enc == QLatin1String("h264_mf")) {
-        args << QStringLiteral("-scenario") << QStringLiteral("live_streaming")
-             << QStringLiteral("-rate_control") << QStringLiteral("cbr");
-    } else {
-        args << QStringLiteral("-preset") << QStringLiteral("ultrafast")
-             << QStringLiteral("-tune") << QStringLiteral("zerolatency")
-             << QStringLiteral("-profile:v") << QStringLiteral("baseline");
-    }
-
-    args << QStringLiteral("-f") << QStringLiteral("h264") << QStringLiteral("pipe:1");
+    args << buildCodecArgs(enc, fps, maxRateKbps);
+    args << QStringLiteral("-bsf:v") << QStringLiteral("h264_metadata=aud=insert")
+         << QStringLiteral("-flush_packets") << QStringLiteral("1")
+         << QStringLiteral("-max_delay") << QStringLiteral("0")
+         << QStringLiteral("-f") << QStringLiteral("h264")
+         << QStringLiteral("pipe:1");
 
     QString cmdLine = quoteArg(ffmpegExe);
     for (const QString &a : args) cmdLine += QLatin1Char(' ') + quoteArg(a);
@@ -175,8 +197,9 @@ bool WindowsH264Encoder::start(int width, int height, int fps, int bitrateKbps, 
 
     HANDLE stdinRead = nullptr, stdinWrite = nullptr;
     HANDLE stdoutRead = nullptr, stdoutWrite = nullptr;
-    if (!CreatePipe(&stdinRead, &stdinWrite, &sa, 4 * 1024 * 1024) ||
-        !CreatePipe(&stdoutRead, &stdoutWrite, &sa, 1024 * 1024)) {
+    // 16 MB stdin pipe holds a full 2K BGRA frame (14.7 MB) without blocking WriteFile.
+    if (!CreatePipe(&stdinRead, &stdinWrite, &sa, 16 * 1024 * 1024) ||
+        !CreatePipe(&stdoutRead, &stdoutWrite, &sa, 2 * 1024 * 1024)) {
         if (stdinRead) CloseHandle(stdinRead);
         if (stdinWrite) CloseHandle(stdinWrite);
         if (stdoutRead) CloseHandle(stdoutRead);
@@ -210,6 +233,7 @@ bool WindowsH264Encoder::start(int width, int height, int fps, int bitrateKbps, 
     m_processHandle = pi.hProcess;
     m_stdinWrite = stdinWrite;
     m_stdoutRead = stdoutRead;
+    m_emittedFrames.store(0);
     m_running.store(true);
     m_readerThread = std::thread([this]() { readerLoop(); });
     qInfo() << "[RemoteH264] Encoder started:" << m_encoderName << m_width << "x" << m_height << "@" << fps << "fps";
@@ -292,8 +316,39 @@ void WindowsH264Encoder::readerLoop()
             break;
         }
         buf.append(tmp, static_cast<qsizetype>(bytesRead));
+        // Drain any immediately available bytes so we have the complete flushed AU before checking tail.
+        DWORD avail = 0;
+        while (m_running.load() && PeekNamedPipe(static_cast<HANDLE>(m_stdoutRead), nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
+            const DWORD toRead = std::min<DWORD>(avail, sizeof(tmp));
+            if (!ReadFile(static_cast<HANDLE>(m_stdoutRead), tmp, toRead, &bytesRead, nullptr) || bytesRead == 0) break;
+            buf.append(tmp, static_cast<qsizetype>(bytesRead));
+        }
         processAnnexBBuffer(buf, spsPps);
+
+        // Zero-hold tail flush: if pipe is now idle and buf holds a complete IDR/P NAL, emit immediately.
+        avail = 0;
+        if (!buf.isEmpty() && PeekNamedPipe(static_cast<HANDLE>(m_stdoutRead), nullptr, 0, nullptr, &avail, nullptr) && avail == 0) {
+            int scLen = 0;
+            const int pos = findStartCode(reinterpret_cast<const uchar *>(buf.constData()), buf.size(), 0, &scLen);
+            if (pos >= 0 && pos + scLen < buf.size()) {
+                const uchar nalType = static_cast<uchar>(buf.at(pos + scLen)) & 0x1F;
+                if (nalType == 5 || nalType == 1) {
+                    const QByteArray nalUnit(buf.constData() + pos, buf.size() - pos);
+                    buf.clear();
+                    if (nalType == 5) {
+                        QByteArray keyAu = spsPps;
+                        keyAu.append(nalUnit);
+                        m_emittedFrames.fetch_add(1);
+                        if (m_callback) m_callback(keyAu, true);
+                    } else {
+                        m_emittedFrames.fetch_add(1);
+                        if (m_callback) m_callback(nalUnit, false);
+                    }
+                }
+            }
+        }
     }
+    m_running.store(false);
 #endif
 }
 
@@ -319,8 +374,10 @@ void WindowsH264Encoder::processAnnexBBuffer(QByteArray &buf, QByteArray &spsPps
             } else if (nalType == 5) {
                 QByteArray keyAu = spsPps;
                 keyAu.append(nalUnit);
+                m_emittedFrames.fetch_add(1);
                 if (m_callback) m_callback(keyAu, true);
             } else if (nalType == 1) {
+                m_emittedFrames.fetch_add(1);
                 if (m_callback) m_callback(nalUnit, false);
             }
         }

@@ -42,6 +42,7 @@ set(LANDROP_CORE_SOURCES
     src/core/session/PeerSession.h
     src/core/session/PeerSession.cpp
     src/core/session/PeerSessionTransfer.cpp
+    src/core/session/PeerSessionSpeedTest.cpp
     src/core/session/TransferManager.h
     src/core/session/TransferManager.cpp
     src/core/session/GroupFileFetcher.h

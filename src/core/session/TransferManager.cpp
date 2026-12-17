@@ -72,6 +72,7 @@ QString TransferManager::activePeerName() const { auto *s = sessionForPeer(m_act
 QString TransferManager::activePeerPlatform() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->peerPlatform() : QString{}; }
 QString TransferManager::activePeerIp() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->peerIp() : QString{}; }
 int TransferManager::activePeerState() const { auto *s = sessionForPeer(m_activePeerId); return s ? static_cast<int>(s->state()) : 0; }
+bool TransferManager::activePeerSpeedTesting() const { auto *s = sessionForPeer(m_activePeerId); return s && s->isSpeedTesting(); }
 QObject *TransferManager::activeMessageModel() const { auto *s = sessionForPeer(m_activePeerId); return s ? s->messages() : nullptr; }
 
 QString TransferManager::incomingPeerId() const { return m_pendingQueue.isEmpty() ? QString{} : m_pendingQueue.first().peerId; }
@@ -118,6 +119,10 @@ PeerSession *TransferManager::ensureSession(const QString &peerId, const QString
         });
         connect(session, &PeerSession::fileTransferCompleted, this, &TransferManager::fileTransferCompleted);
         connect(session, &PeerSession::remotePacketReceived, this, &TransferManager::remotePacketReceived);
+        connect(session, &PeerSession::speedTestStateChanged, this, [this](const QString &pid, bool) {
+            if (pid == m_activePeerId) emit speedTestStateChanged();
+        });
+        connect(session, &PeerSession::speedTestCompleted, this, &TransferManager::speedTestCompleted);
     } else {
         session->setPeerInfo(peerName, platform);
     }
@@ -163,6 +168,7 @@ void TransferManager::selectPeer(const QString &peerId)
     if (PeerSession *s = sessionForPeer(peerId)) s->clearUnread();
     emit activePeerChanged();
     emit activePeerStateChanged();
+    emit speedTestStateChanged();
 }
 
 void TransferManager::clearActivePeer()
@@ -324,6 +330,7 @@ void TransferManager::reconnectActiveSessions() { for (PeerSession *s : m_sessio
 void TransferManager::sendText(const QString &text) { if (auto *s = sessionForPeer(m_activePeerId)) s->sendText(text); }
 void TransferManager::sendFiles(const QList<QUrl> &urls) { if (auto *s = sessionForPeer(m_activePeerId)) for (const QUrl &u : urls) s->enqueueFile(u); }
 void TransferManager::cancelTransfer(const QString &transferId) { if (auto *s = sessionForPeer(m_activePeerId)) s->cancelTransfer(transferId); }
+void TransferManager::startSpeedTest() { if (auto *s = sessionForPeer(m_activePeerId)) s->startSpeedTest(); }
 
 void TransferManager::handleGroupFileFetch(QTcpSocket *socket, const QByteArray &payload)
 {

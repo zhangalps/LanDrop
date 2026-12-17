@@ -4,6 +4,7 @@
 #include "core/Protocol.h"
 #include "core/model/MessageListModel.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHash>
 #include <QObject>
@@ -55,6 +56,8 @@ public:
     void cancelTransfer(const QString &transferId);
     void sendLocalInfoUpdate(const QString &newName);
     bool sendRemotePacket(MsgType type, const QByteArray &payload, bool dropIfCongested = false);
+    bool startSpeedTest();
+    bool isSpeedTesting() const { return m_speedTestActive; }
 
 signals:
     void stateChanged(const QString &peerId, landrop::SessionState newState);
@@ -65,6 +68,8 @@ signals:
     void fileTransferCompleted(const QString &peerId, const QString &msgId, const QString &savedPath);
     void messageReceived(const QString &peerId);
     void remotePacketReceived(const QString &peerId, landrop::MsgType type, const QByteArray &payload);
+    void speedTestStateChanged(const QString &peerId, bool active);
+    void speedTestCompleted(const QString &peerId, const QString &summary);
 
 private slots:
     void onSocketConnected();
@@ -107,6 +112,11 @@ private:
     void handleIncomingFileCancel(const QJsonObject &obj);
     void abortAllActiveTransfers(const QString &status);
     QString makeUniqueSavePath(const QString &fileName) const;
+    void pumpSpeedTestOutgoing();
+    void handleSpeedTestStart(const QJsonObject &obj);
+    void handleSpeedTestChunk(const QByteArray &payload);
+    void handleSpeedTestResult(const QJsonObject &obj);
+    void resetSpeedTest();
 
     QString m_peerId;
     QString m_peerName;
@@ -134,6 +144,20 @@ private:
     qint64 m_activeOutgoingSent = 0;
 
     QHash<QByteArray, IncomingFileTask> m_incomingFiles;
+
+    // Pure-memory bidirectional LAN speed test state
+    bool m_speedTestActive = false;
+    bool m_speedTestSending = false;
+    QString m_speedSendPhase;
+    qint64 m_speedSendRemaining = 0;
+    bool m_speedRecvActive = false;
+    QString m_speedRecvPhase;
+    qint64 m_speedRecvExpected = 0;
+    qint64 m_speedRecvBytes = 0;
+    qint64 m_speedRecvPingTs = 0;
+    QElapsedTimer m_speedRecvTimer;
+    double m_speedLastUploadMBs = 0.0;
+    int m_speedLastRttMs = 0;
 };
 
 } // namespace landrop

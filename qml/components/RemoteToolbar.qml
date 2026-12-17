@@ -322,23 +322,37 @@ Item {
                 }
             }
 
+            // Desktop dedicated Pin / Auto-hide toggle (single click)
+            Button {
+                visible: !toolbar.compact
+                focusPolicy: Qt.NoFocus
+                height: 26; leftPadding: 9; rightPadding: 9
+                text: toolbar.pinned ? qsTr("已固定") : qsTr("固定")
+                onClicked: {
+                    toolbar.pinned = !toolbar.pinned
+                    if (toolbar.pinned) autoHideTimer.stop()
+                    else autoHideTimer.restart()
+                    toolbar.feedbackMessage(toolbar.pinned ? qsTr("工具栏已固定") : qsTr("工具栏已恢复自动隐藏"))
+                    toolbar.focusCanvasRequested()
+                }
+                background: Rectangle { radius: 13; color: toolbar.pinned ? toolbar.theme.accent : "#26FFFFFF" }
+                contentItem: Text {
+                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                }
+            }
+
             // Collapse / Hide toolbar
             Button {
                 focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: toolbar.compact ? 8 : 8; rightPadding: toolbar.compact ? 8 : 8
-                text: toolbar.compact ? "x" : (toolbar.pinned ? qsTr("已固定") : qsTr("收起"))
+                height: 26; leftPadding: 8; rightPadding: 8
+                text: toolbar.compact ? "▴" : qsTr("收起")
                 onClicked: {
                     toolbar.pinned = false
                     toolbar.collapse()
                     toolbar.focusCanvasRequested()
                 }
-                onPressAndHold: {
-                    if (!toolbar.compact) {
-                        toolbar.pinned = !toolbar.pinned
-                        toolbar.feedbackMessage(toolbar.pinned ? qsTr("工具栏已固定") : qsTr("工具栏已恢复自动隐藏"))
-                    }
-                }
-                background: Rectangle { radius: 13; color: toolbar.pinned ? "#3B82F6" : "#26FFFFFF" }
+                background: Rectangle { radius: 13; color: "#26FFFFFF" }
                 contentItem: Text {
                     text: parent.text; color: "#E2E8F0"; font.pixelSize: 11
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter

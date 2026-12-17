@@ -28,16 +28,19 @@ public:
     void stop();
 
     bool isRunning() const { return m_running.load(); }
+    int emittedFrameCount() const { return m_emittedFrames.load(); }
     QString activeEncoderName() const { return m_encoderName; }
     int width() const { return m_width; }
     int height() const { return m_height; }
 
 private:
+    static QStringList buildCodecArgs(const QString &enc, int fps, int maxRateKbps);
     static QString detectBestEncoder(const QString &ffmpegExe);
     void readerLoop();
     void processAnnexBBuffer(QByteArray &buf, QByteArray &spsPps);
 
     std::atomic_bool m_running{false};
+    std::atomic_int m_emittedFrames{0};
     int m_width = 0;
     int m_height = 0;
     QString m_encoderName;

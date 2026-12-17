@@ -119,6 +119,7 @@ void PeerSession::attachSocket(QTcpSocket *socket)
 
 void PeerSession::detachSocket()
 {
+    resetSpeedTest();
     if (!m_socket) return;
     m_socket->disconnect(this);
     if (m_socket->state() != QAbstractSocket::UnconnectedState) m_socket->abort();
@@ -155,6 +156,7 @@ void PeerSession::onSocketReadyRead()
 
 void PeerSession::onSocketBytesWritten(qint64)
 {
+    if (m_speedTestSending) pumpSpeedTestOutgoing();
     if (m_hasActiveOutgoing) pumpOutgoingFile();
 }
 
@@ -265,6 +267,9 @@ void PeerSession::onPacketReceived(MsgType type, const QByteArray &payload)
     case MsgType::RemoteInputEvent:
         emit remotePacketReceived(m_peerId, type, payload);
         break;
+    case MsgType::SpeedTestStart:  handleSpeedTestStart(QJsonDocument::fromJson(payload).object()); break;
+    case MsgType::SpeedTestChunk:  handleSpeedTestChunk(payload); break;
+    case MsgType::SpeedTestResult: handleSpeedTestResult(QJsonDocument::fromJson(payload).object()); break;
     case MsgType::DeviceInfoUpdate: {
         const QJsonObject obj = QJsonDocument::fromJson(payload).object();
         const QString newName = obj.value(QStringLiteral("deviceName")).toString().trimmed();

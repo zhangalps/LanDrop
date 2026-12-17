@@ -18,6 +18,7 @@ class TransferManager : public QObject
     Q_PROPERTY(QString activePeerPlatform READ activePeerPlatform NOTIFY activePeerChanged)
     Q_PROPERTY(QString activePeerIp READ activePeerIp NOTIFY activePeerChanged)
     Q_PROPERTY(int activePeerState READ activePeerState NOTIFY activePeerStateChanged)
+    Q_PROPERTY(bool activePeerSpeedTesting READ activePeerSpeedTesting NOTIFY speedTestStateChanged)
     Q_PROPERTY(QObject *activeMessageModel READ activeMessageModel NOTIFY activePeerChanged)
     Q_PROPERTY(int serverPort READ serverPort CONSTANT)
     Q_PROPERTY(bool hasIncomingRequest READ hasIncomingRequest NOTIFY incomingRequestChanged)
@@ -48,6 +49,7 @@ public:
     QString activePeerPlatform() const;
     QString activePeerIp() const;
     int activePeerState() const;
+    bool activePeerSpeedTesting() const;
     QObject *activeMessageModel() const;
 
     bool hasIncomingRequest() const { return !m_pendingQueue.isEmpty(); }
@@ -73,6 +75,7 @@ public:
     Q_INVOKABLE void sendText(const QString &text);
     Q_INVOKABLE void sendFiles(const QList<QUrl> &urls);
     Q_INVOKABLE void cancelTransfer(const QString &transferId);
+    Q_INVOKABLE void startSpeedTest();
 
 signals:
     void activePeerChanged();
@@ -86,6 +89,8 @@ signals:
     void fileTransferCompleted(const QString &peerId, const QString &msgId, const QString &savedPath);
     void incomingGroupJoin(QTcpSocket *socket, landrop::PacketCodec *codec, const QByteArray &payload);
     void remotePacketReceived(const QString &peerId, landrop::MsgType type, const QByteArray &payload);
+    void speedTestStateChanged();
+    void speedTestCompleted(const QString &peerId, const QString &summary);
 
 private slots:
     void onNewTcpConnection();

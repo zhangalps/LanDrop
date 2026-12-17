@@ -12,6 +12,8 @@
 #include <QScreen>
 #include <QThread>
 
+#include <cstring>
+
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -189,25 +191,45 @@ void WindowsRemoteHost::captureLoop()
     WindowsH264Encoder h264Enc;
     bool h264Active = false;
     std::atomic<quint32> seq{0};
+    std::atomic<int> encoderPending{0};
 
     QImage cachedClean;
+    QImage h264Scratch;
     QPoint lastCursorScaled(-1, -1);
     QRect accumulatedDirty;
     QRect pendingCrispRect;
     QElapsedTimer idleTimer;
     QElapsedTimer h264KeepAliveTimer;
+    QElapsedTimer h264StartTimer;
+    QElapsedTimer paceClock;
     idleTimer.start();
     h264KeepAliveTimer.start();
+    h264StartTimer.start();
+    paceClock.start();
+    qint64 nextFrameNs = 0;
 
     auto ensureH264 = [&](int dstW, int dstH, int fps) -> bool {
         if (!m_useH264.load()) return false;
         if (h264Active && h264Enc.width() == dstW && h264Enc.height() == dstH && h264Enc.isRunning()) {
+            // Health watchdog: if encoder emitted 0 frames after 1.5s, fall back to JPEG so peer never sees black screen.
+            if (h264Enc.emittedFrameCount() == 0 && h264StartTimer.elapsed() > 1500) {
+                qInfo() << "[RemoteHost] H.264 encoder stalled with 0 frames; falling back to JPEG";
+                h264Enc.stop();
+                h264Active = false;
+                m_useH264.store(false);
+                m_activeCodec = QStringLiteral("JPEG");
+                m_forceKeyFrame.store(true);
+                return false;
+            }
             return true;
         }
         h264Enc.stop();
-        const int bitrate = (dstW >= 2560) ? 18000 : ((dstW >= 1920) ? 12000 : 5000);
+        encoderPending.store(0);
+        h264StartTimer.restart();
+        const int bitrate = (dstW >= 2560) ? 12000 : ((dstW >= 1920) ? 8000 : 4000);
         h264Active = h264Enc.start(dstW, dstH, fps, bitrate,
-            [this, &seq, dstW, dstH](const QByteArray &annexB, bool isKey) {
+            [this, &seq, &encoderPending, dstW, dstH](const QByteArray &annexB, bool isKey) {
+                if (encoderPending.fetch_sub(1) <= 0) encoderPending.store(0);
                 if (!m_running.load() || annexB.isEmpty()) return;
                 RemoteVideoFrameData frame;
                 frame.seq = ++seq;
@@ -233,12 +255,9 @@ void WindowsRemoteHost::captureLoop()
     };
 
     while (m_running.load()) {
-        QElapsedTimer frameTimer;
-        frameTimer.start();
-
         // Hard backpressure: never flood the GUI thread event queue or TCP write buffer.
-        if (m_inFlightFrames.load() >= 3) {
-            QThread::msleep(3);
+        if (m_inFlightFrames.load() >= 5) {
+            QThread::msleep(2);
             continue;
         }
 
@@ -293,11 +312,20 @@ void WindowsRemoteHost::captureLoop()
 
         if (!cachedClean.isNull()) {
             if (ensureH264(dstW, dstH, targetFps)) {
-                const bool shouldPush = frameChanged || cursorMoved || needKey || h264KeepAliveTimer.elapsed() >= 400;
+                // Keep at most 1 frame in flight inside the encoder pipe to guarantee sub-30ms latency.
+                const bool shouldPush = (encoderPending.load() < 2)
+                    && (frameChanged || cursorMoved || needKey || h264KeepAliveTimer.elapsed() >= 400);
                 if (shouldPush) {
-                    QImage frameWithCursor = cachedClean.copy();
-                    drawCursorOnImage(frameWithCursor, cursorScaled);
-                    if (!h264Enc.pushBgraFrame(frameWithCursor.constBits(), frameWithCursor.bytesPerLine(), dstW, dstH)) {
+                    // Reuse a persistent scratch buffer instead of malloc/freeing 14.7 MB every frame.
+                    if (h264Scratch.size() != cachedClean.size() || h264Scratch.format() != cachedClean.format()) {
+                        h264Scratch = QImage(cachedClean.size(), cachedClean.format());
+                    }
+                    std::memcpy(h264Scratch.bits(), cachedClean.constBits(),
+                                static_cast<size_t>(cachedClean.sizeInBytes()));
+                    drawCursorOnImage(h264Scratch, cursorScaled);
+                    encoderPending.fetch_add(1);
+                    if (!h264Enc.pushBgraFrame(h264Scratch.constBits(), h264Scratch.bytesPerLine(), dstW, dstH)) {
+                        encoderPending.store(0);
                         h264Enc.stop();
                         h264Active = false;
                         m_useH264.store(false);
@@ -379,12 +407,15 @@ void WindowsRemoteHost::captureLoop()
         }
 
         const qint64 intervalNs = 1000000000LL / qMax(10, targetFps);
-        const qint64 elapsedNs = frameTimer.nsecsElapsed();
-        if (elapsedNs < intervalNs && m_running.load()) {
-            const qint64 remainMs = (intervalNs - elapsedNs) / 1000000LL;
-            if (remainMs >= 1) {
-                QThread::msleep(static_cast<unsigned long>(remainMs));
-            }
+        const qint64 nowNs = paceClock.nsecsElapsed();
+        if (nextFrameNs == 0 || nowNs > nextFrameNs + intervalNs * 2) {
+            nextFrameNs = nowNs + intervalNs;
+        } else {
+            nextFrameNs += intervalNs;
+        }
+        const qint64 waitNs = nextFrameNs - nowNs;
+        if (waitNs >= 1000000LL && m_running.load()) {
+            QThread::msleep(static_cast<unsigned long>(waitNs / 1000000LL));
         }
     }
     h264Enc.stop();

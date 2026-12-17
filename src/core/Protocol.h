@@ -46,7 +46,12 @@ enum class MsgType : quint8 {
     RemoteControlReq  = 0x20,
     RemoteControlAck  = 0x21,
     RemoteVideoFrame  = 0x22,
-    RemoteInputEvent  = 0x23
+    RemoteInputEvent  = 0x23,
+
+    // LAN Bidirectional Speed Test (pure memory TCP burst)
+    SpeedTestStart    = 0x28,
+    SpeedTestChunk    = 0x29,
+    SpeedTestResult   = 0x2A
 };
 
 enum class SessionState : int {
