@@ -173,6 +173,7 @@ set(LANDROP_QML_FILES
     qml/components/ScreenshotOverlay.qml
     qml/components/ScreenRecordSelector.qml
     qml/components/RemoteHostFloatingBar.qml
+    qml/components/RemoteSettingsPopover.qml
     qml/components/RemoteToolbar.qml
     qml/components/RemoteKeyboardBar.qml
     qml/components/RecordingBorderWindow.qml

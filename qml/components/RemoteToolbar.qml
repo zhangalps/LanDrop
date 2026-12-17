@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Collapsible, pinnable, horizontally draggable top toolbar for RemoteDesktopView.
-// Responsive: compact mobile capsule (never overflows/clips FPS) vs full desktop bar.
+// Minimalist dark-frosted floating pill toolbar modeled on modern remote desktop UX.
+// Keeps only essential controls on the pill; moves quality, shortcuts & diagnostics into RemoteSettingsPopover.
 Item {
     id: toolbar
     required property QtObject theme
@@ -13,9 +13,11 @@ Item {
     property bool zoomActive: false
     property bool pinned: false
     property bool expanded: true
+    property bool settingsOpen: false
+    property bool showPerfOverlay: false
     property real xOffset: 0
 
-    readonly property bool compact: platformHelper.isAndroid || width < 680
+    readonly property bool compact: platformHelper.isAndroid || width < 560
 
     signal toggleKeyboardRequested()
     signal toggleFullScreenRequested()
@@ -24,60 +26,85 @@ Item {
     signal feedbackMessage(string msg)
     signal focusCanvasRequested()
 
-    anchors.top: parent.top
-    anchors.left: parent.left
-    anchors.right: parent.right
-    height: expanded ? ((platformHelper.isAndroid && !isLandscape) ? 76 : 58) : (platformHelper.isAndroid ? 34 : 22)
+    anchors.fill: parent
     z: 20
 
     function reveal() {
         expanded = true
-        if (!pinned) autoHideTimer.restart()
+        if (!pinned && !settingsOpen) autoHideTimer.restart()
     }
 
     function collapse() {
-        shortcutMenu.close()
-        moreMenu.close()
+        settingsOpen = false
         expanded = false
     }
 
     Timer {
         id: autoHideTimer
-        interval: 3500
-        running: toolbar.expanded && !toolbar.pinned && remoteDesktop.viewing && !shortcutMenu.opened && !moreMenu.opened
+        interval: 3800
+        running: toolbar.expanded && !toolbar.pinned && !toolbar.settingsOpen && remoteDesktop.viewing
         onTriggered: {
-            if (!toolbar.pinned && !barHover.containsMouse && !shortcutMenu.opened && !moreMenu.opened) {
+            if (!toolbar.pinned && !toolbar.settingsOpen && !barHover.containsMouse) {
                 toolbar.expanded = false
             }
         }
     }
 
-    // Top-edge hover / tap strip to reveal toolbar when collapsed
+    // Dismiss settings popover when clicking anywhere outside
+    MouseArea {
+        visible: toolbar.settingsOpen
+        anchors.fill: parent
+        onClicked: {
+            toolbar.settingsOpen = false
+            toolbar.focusCanvasRequested()
+        }
+    }
+
+    // Optional compact floating performance HUD (toggled in settings popover)
+    Rectangle {
+        visible: toolbar.showPerfOverlay && remoteDesktop.viewing
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.topMargin: (platformHelper.isAndroid && !toolbar.isLandscape) ? 34 : 12
+        anchors.leftMargin: 12
+        width: perfTxt.implicitWidth + 18
+        height: 26
+        radius: 8
+        color: "#BF1A1C22"
+        border.width: 1
+        border.color: "#22FFFFFF"
+        Text {
+            id: perfTxt
+            anchors.centerIn: parent
+            text: (remoteDesktop.codecName.length > 0 ? remoteDesktop.codecName : "JPEG")
+                  + "  " + remoteDesktop.remoteWidth + "×" + remoteDesktop.remoteHeight
+                  + "  " + remoteDesktop.fps + " fps  "
+                  + (remoteDesktop.kbps / 1000).toFixed(1) + " Mbps"
+            color: "#CBD5E1"
+            font.pixelSize: 11
+            font.family: "Consolas"
+        }
+    }
+
+    // Top-edge slim pull handle when collapsed
     Item {
-        id: handleArea
         visible: !toolbar.expanded
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: toolbar.xOffset
-        width: 112
-        height: platformHelper.isAndroid ? 32 : 20
+        anchors.horizontalCenterOffset: toolbar.compact ? 0 : toolbar.xOffset
+        width: 108
+        height: platformHelper.isAndroid ? 30 : 18
 
         Rectangle {
             anchors.top: parent.top
-            anchors.topMargin: platformHelper.isAndroid ? 4 : 2
+            anchors.topMargin: platformHelper.isAndroid ? 5 : 3
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 72
-            height: platformHelper.isAndroid ? 18 : 10
+            width: 64
+            height: platformHelper.isAndroid ? 14 : 7
             radius: height / 2
-            color: handleMa.containsMouse ? "#E61E293B" : "#AA0F172A"
+            color: handleMa.containsMouse ? "#E62C2E35" : "#AA26282F"
             border.width: 1
-            border.color: "#44FFFFFF"
-
-            Rectangle {
-                anchors.centerIn: parent
-                width: 26; height: 2; radius: 1
-                color: "#CBD5E1"
-            }
+            border.color: "#38FFFFFF"
         }
 
         MouseArea {
@@ -89,21 +116,20 @@ Item {
         }
     }
 
-    // Expanded Floating Capsule
+    // Minimalist Floating Pill
     Rectangle {
         id: barPill
         visible: toolbar.expanded
         anchors.top: parent.top
-        anchors.topMargin: (platformHelper.isAndroid && !toolbar.isLandscape) ? 26 : 8
+        anchors.topMargin: (platformHelper.isAndroid && !toolbar.isLandscape) ? 26 : 10
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: toolbar.compact ? 0 : toolbar.xOffset
         width: Math.min(parent.width - 16, barRow.implicitWidth + 20)
-        height: 40
-        radius: 20
-        color: "#DC0F172A"
+        height: 38
+        radius: 19
+        color: "#E02B2D34"
         border.width: 1
-        border.color: "#33FFFFFF"
-        clip: true
+        border.color: "#28FFFFFF"
 
         MouseArea {
             id: barHover
@@ -112,7 +138,7 @@ Item {
             property real dragStartX: 0
             property real originOffset: 0
             onEntered: autoHideTimer.stop()
-            onExited: if (!toolbar.pinned && !shortcutMenu.opened && !moreMenu.opened) autoHideTimer.restart()
+            onExited: if (!toolbar.pinned && !toolbar.settingsOpen) autoHideTimer.restart()
             onPressed: function(mouse) {
                 dragStartX = mouse.x
                 originOffset = toolbar.xOffset
@@ -128,249 +154,258 @@ Item {
         RowLayout {
             id: barRow
             anchors.centerIn: parent
-            spacing: toolbar.compact ? 6 : 7
+            spacing: toolbar.compact ? 8 : 10
 
-            Rectangle {
-                Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4
-                color: remoteDesktop.viewing ? "#22C55E" : "#F59E0B"
+            // 1. Pin / Auto-hide icon button
+            Item {
+                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                Rectangle {
+                    anchors.fill: parent; radius: 13
+                    color: toolbar.pinned ? "#3360A5FA" : (pinMa.containsMouse ? "#1FFFFFFF" : "transparent")
+                }
+                Canvas {
+                    id: pinCanvas
+                    anchors.centerIn: parent; width: 14; height: 14
+                    property bool active: toolbar.pinned
+                    onActiveChanged: requestPaint()
+                    onPaint: {
+                        var ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = active ? "#60A5FA" : "#CBD5E1"
+                        ctx.lineWidth = 1.4
+                        ctx.lineCap = "round"
+                        ctx.lineJoin = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(8.5, 2.2); ctx.lineTo(11.8, 5.5)
+                        ctx.lineTo(8.6, 8.7); ctx.lineTo(5.3, 5.4); ctx.closePath()
+                        ctx.moveTo(6.8, 7.2); ctx.lineTo(2.5, 11.5)
+                        ctx.stroke()
+                    }
+                }
+                MouseArea {
+                    id: pinMa
+                    anchors.fill: parent
+                    hoverEnabled: !platformHelper.isAndroid
+                    onClicked: {
+                        toolbar.pinned = !toolbar.pinned
+                        if (toolbar.pinned) autoHideTimer.stop()
+                        else autoHideTimer.restart()
+                        toolbar.feedbackMessage(toolbar.pinned ? qsTr("顶栏已固定") : qsTr("顶栏已恢复自动隐藏"))
+                        toolbar.focusCanvasRequested()
+                    }
+                }
             }
 
-            // Desktop peer name
-            Text {
-                visible: !toolbar.compact
-                text: remoteDesktop.remotePeerName
-                color: "#FFFFFF"
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-                Layout.maximumWidth: 130
-            }
-
-            // Desktop full stats
-            Text {
-                visible: remoteDesktop.viewing && !toolbar.compact
-                text: remoteDesktop.remoteWidth + "×" + remoteDesktop.remoteHeight
-                      + " · " + remoteDesktop.fps + " FPS · "
-                      + (remoteDesktop.kbps / 1000).toFixed(1) + " Mbps"
-                      + (remoteDesktop.codecName.length > 0 ? (" · " + remoteDesktop.codecName) : "")
-                color: "#94A3B8"
-                font.pixelSize: 11
-            }
-
-            // Compact/Android stats: always clearly visible, never clipped
-            Text {
-                visible: toolbar.compact
-                text: remoteDesktop.viewing
-                      ? (remoteDesktop.fps + " FPS" + (remoteDesktop.codecName.length > 0 ? (" · " + remoteDesktop.codecName) : ""))
-                      : qsTr("连接中")
-                color: "#E2E8F0"
-                font.pixelSize: 11
-                font.weight: Font.Medium
-            }
-
-            // Desktop quality preset toggle
+            // 2. Peer / Display Label + status dot (desktop / landscape)
             Row {
                 visible: !toolbar.compact
-                spacing: 3
-                Repeater {
-                    model: [
-                        { key: "720p",   label: qsTr("流畅") },
-                        { key: "1080p",  label: qsTr("高清") },
-                        { key: "native", label: qsTr("原画") }
-                    ]
-                    delegate: Button {
-                        readonly property bool sel: remoteDesktop.qualityPreset === modelData.key
-                        focusPolicy: Qt.NoFocus
-                        height: 26; leftPadding: 9; rightPadding: 9; text: modelData.label
-                        onClicked: {
-                            remoteDesktop.qualityPreset = modelData.key
-                            toolbar.focusCanvasRequested()
-                        }
-                        background: Rectangle { radius: 13; color: sel ? toolbar.theme.accent : "#26FFFFFF" }
-                        contentItem: Text {
-                            text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        }
-                    }
+                spacing: 6
+                Text {
+                    text: remoteDesktop.remotePeerName
+                    color: "#E2E8F0"
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, 126)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Rectangle {
+                    width: 6; height: 6; radius: 3
+                    color: remoteDesktop.viewing ? "#60A5FA" : "#F59E0B"
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // Desktop shortcuts combo menu button
-            Button {
-                id: comboBtn
-                visible: !toolbar.compact
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 9; rightPadding: 9
-                text: qsTr("组合键")
-                onClicked: shortcutMenu.open()
-                background: Rectangle { radius: 13; color: shortcutMenu.opened ? toolbar.theme.accent : "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
+            // 3. Settings & FPS Capsule Pill (opens popover)
+            Rectangle {
+                height: 26
+                width: fpsRow.implicitWidth + 18
+                radius: 13
+                color: toolbar.settingsOpen ? "#3B5B8A" : (fpsMa.containsMouse ? "#2BFFFFFF" : "#1DFFFFFF")
 
-                Menu {
-                    id: shortcutMenu
-                    y: comboBtn.height + 6
-                    onClosed: if (!toolbar.pinned) autoHideTimer.restart()
-
-                    MenuItem { text: "Win"; onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Meta]) }
-                    MenuItem { text: "Alt + Tab"; onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Alt, Qt.Key_Tab]) }
-                    MenuItem { text: "Ctrl + C"; onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Control, Qt.Key_C]) }
-                    MenuItem { text: "Ctrl + V"; onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Control, Qt.Key_V]) }
-                    MenuItem { text: "Ctrl + Z"; onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Control, Qt.Key_Z]) }
-                    MenuItem { text: qsTr("任务管理器 (Ctrl+Shift+Esc)"); onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Control, Qt.Key_Shift, Qt.Key_Escape]) }
-                    MenuItem {
-                        text: qsTr("发送本地剪贴板文字")
-                        onTriggered: {
-                            var ok = remoteDesktop.sendClipboardText()
-                            toolbar.feedbackMessage(ok ? qsTr("已将剪贴板文字发送到远程焦点") : qsTr("本地剪贴板无纯文本"))
+                Row {
+                    id: fpsRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Canvas {
+                        width: 13; height: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#E2E8F0"
+                            ctx.lineWidth = 1.3
+                            ctx.lineCap = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(1.5, 4); ctx.lineTo(11.5, 4)
+                            ctx.moveTo(1.5, 9); ctx.lineTo(11.5, 9)
+                            ctx.stroke()
+                            ctx.fillStyle = "#E2E8F0"
+                            ctx.beginPath(); ctx.arc(4.5, 4, 1.6, 0, Math.PI * 2); ctx.fill()
+                            ctx.beginPath(); ctx.arc(8.5, 9, 1.6, 0, Math.PI * 2); ctx.fill()
                         }
                     }
+                    Text {
+                        text: remoteDesktop.viewing ? (remoteDesktop.fps + " fps") : qsTr("连接中")
+                        color: "#F8FAFC"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                MouseArea {
+                    id: fpsMa
+                    anchors.fill: parent
+                    hoverEnabled: !platformHelper.isAndroid
+                    onClicked: {
+                        toolbar.settingsOpen = !toolbar.settingsOpen
+                        if (!toolbar.settingsOpen) toolbar.focusCanvasRequested()
+                    }
                 }
             }
 
-            // Soft keyboard / text bar (always visible)
-            Button {
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 9; rightPadding: 9
-                text: qsTr("键盘")
-                onClicked: toolbar.toggleKeyboardRequested()
-                background: Rectangle { radius: 13; color: toolbar.showKeyboardBar ? toolbar.theme.accent : "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            // Compact/Android "More" overflow menu (packs quality, combos, clipboard, zoom reset, pin)
-            Button {
-                id: moreBtn
-                visible: toolbar.compact
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 9; rightPadding: 9
-                text: qsTr("更多")
-                onClicked: moreMenu.open()
-                background: Rectangle { radius: 13; color: moreMenu.opened ? toolbar.theme.accent : "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
-
-                Menu {
-                    id: moreMenu
-                    y: moreBtn.height + 6
-                    onClosed: if (!toolbar.pinned) autoHideTimer.restart()
-
-                    MenuItem {
-                        text: (remoteDesktop.qualityPreset === "720p" ? "✓ " : "   ") + qsTr("流畅 (720p)")
-                        onTriggered: remoteDesktop.qualityPreset = "720p"
-                    }
-                    MenuItem {
-                        text: (remoteDesktop.qualityPreset === "1080p" ? "✓ " : "   ") + qsTr("高清 (1080p)")
-                        onTriggered: remoteDesktop.qualityPreset = "1080p"
-                    }
-                    MenuItem {
-                        text: (remoteDesktop.qualityPreset === "native" ? "✓ " : "   ") + qsTr("原画 (2K无缩放)")
-                        onTriggered: remoteDesktop.qualityPreset = "native"
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        visible: platformHelper.isAndroid
-                        height: visible ? implicitHeight : 0
-                        text: toolbar.isLandscape ? qsTr("切换为竖屏") : qsTr("切换为横屏")
-                        onTriggered: toolbar.toggleOrientationRequested()
-                    }
-                    MenuItem {
-                        visible: toolbar.zoomActive
-                        height: visible ? implicitHeight : 0
-                        text: qsTr("重置画面缩放 (1:1)")
-                        onTriggered: toolbar.resetZoomRequested()
-                    }
-                    MenuItem {
-                        text: qsTr("发送本地剪贴板文字")
-                        onTriggered: {
-                            var ok = remoteDesktop.sendClipboardText()
-                            toolbar.feedbackMessage(ok ? qsTr("已将剪贴板文字发送到远程焦点") : qsTr("本地剪贴板无纯文本"))
+            // 4. Keyboard icon button
+            Row {
+                spacing: 4
+                Rectangle {
+                    width: kbRow.implicitWidth + 12; height: 26; radius: 13
+                    color: toolbar.showKeyboardBar ? "#3B5B8A" : (kbMa.containsMouse ? "#1FFFFFFF" : "transparent")
+                    Row {
+                        id: kbRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Canvas {
+                            width: 15; height: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                ctx.strokeStyle = "#E2E8F0"
+                                ctx.lineWidth = 1.2
+                                ctx.strokeRect(1, 1, 13, 10)
+                                ctx.fillStyle = "#E2E8F0"
+                                ctx.fillRect(3, 3.5, 1.6, 1.6); ctx.fillRect(6.5, 3.5, 1.6, 1.6); ctx.fillRect(10, 3.5, 1.6, 1.6)
+                                ctx.fillRect(4.2, 7.5, 6.6, 1.4)
+                            }
+                        }
+                        Text {
+                            visible: !toolbar.compact
+                            text: qsTr("键盘")
+                            color: "#E2E8F0"
+                            font.pixelSize: 12
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
-                    MenuItem { text: qsTr("任务管理器 (Ctrl+Shift+Esc)"); onTriggered: remoteDesktop.sendKeyCombo([Qt.Key_Control, Qt.Key_Shift, Qt.Key_Escape]) }
-                    MenuItem {
-                        text: toolbar.pinned ? qsTr("取消固定工具栏") : qsTr("固定工具栏")
-                        onTriggered: {
-                            toolbar.pinned = !toolbar.pinned
-                            toolbar.feedbackMessage(toolbar.pinned ? qsTr("工具栏已固定") : qsTr("工具栏已恢复自动隐藏"))
-                        }
+                    MouseArea {
+                        id: kbMa
+                        anchors.fill: parent
+                        hoverEnabled: !platformHelper.isAndroid
+                        onClicked: toolbar.toggleKeyboardRequested()
                     }
                 }
             }
 
-            // Desktop fullscreen toggle
-            Button {
-                visible: !platformHelper.isAndroid && !toolbar.compact
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 9; rightPadding: 9
-                text: toolbar.isFullScreen ? qsTr("退出全屏") : qsTr("全屏")
-                onClicked: {
-                    toolbar.toggleFullScreenRequested()
-                    toolbar.focusCanvasRequested()
+            // 5. Fullscreen (Desktop) or Rotate (Android)
+            Rectangle {
+                height: 26
+                width: fsRow.implicitWidth + 12
+                radius: 13
+                color: (toolbar.isFullScreen && !platformHelper.isAndroid) ? "#3B5B8A" : (fsMa.containsMouse ? "#1FFFFFFF" : "transparent")
+                Row {
+                    id: fsRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Canvas {
+                        width: 13; height: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#E2E8F0"
+                            ctx.lineWidth = 1.3
+                            ctx.lineCap = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(1.5, 4.5); ctx.lineTo(1.5, 1.5); ctx.lineTo(4.5, 1.5)
+                            ctx.moveTo(8.5, 1.5); ctx.lineTo(11.5, 1.5); ctx.lineTo(11.5, 4.5)
+                            ctx.moveTo(11.5, 8.5); ctx.lineTo(11.5, 11.5); ctx.lineTo(8.5, 11.5)
+                            ctx.moveTo(4.5, 11.5); ctx.lineTo(1.5, 11.5); ctx.lineTo(1.5, 8.5)
+                            ctx.stroke()
+                        }
+                    }
+                    Text {
+                        visible: !toolbar.compact
+                        text: toolbar.isFullScreen ? qsTr("退出") : qsTr("全屏")
+                        color: "#E2E8F0"
+                        font.pixelSize: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
-                background: Rectangle { radius: 13; color: toolbar.isFullScreen ? toolbar.theme.accent : "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            // Desktop dedicated Pin / Auto-hide toggle (single click)
-            Button {
-                visible: !toolbar.compact
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 9; rightPadding: 9
-                text: toolbar.pinned ? qsTr("已固定") : qsTr("固定")
-                onClicked: {
-                    toolbar.pinned = !toolbar.pinned
-                    if (toolbar.pinned) autoHideTimer.stop()
-                    else autoHideTimer.restart()
-                    toolbar.feedbackMessage(toolbar.pinned ? qsTr("工具栏已固定") : qsTr("工具栏已恢复自动隐藏"))
-                    toolbar.focusCanvasRequested()
-                }
-                background: Rectangle { radius: 13; color: toolbar.pinned ? toolbar.theme.accent : "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            // Collapse / Hide toolbar
-            Button {
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 8; rightPadding: 8
-                text: toolbar.compact ? "▴" : qsTr("收起")
-                onClicked: {
-                    toolbar.pinned = false
-                    toolbar.collapse()
-                    toolbar.focusCanvasRequested()
-                }
-                background: Rectangle { radius: 13; color: "#26FFFFFF" }
-                contentItem: Text {
-                    text: parent.text; color: "#E2E8F0"; font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                MouseArea {
+                    id: fsMa
+                    anchors.fill: parent
+                    hoverEnabled: !platformHelper.isAndroid
+                    onClicked: {
+                        if (platformHelper.isAndroid) toolbar.toggleOrientationRequested()
+                        else toolbar.toggleFullScreenRequested()
+                        toolbar.focusCanvasRequested()
+                    }
                 }
             }
 
-            // Disconnect
-            Button {
-                focusPolicy: Qt.NoFocus
-                height: 26; leftPadding: 10; rightPadding: 10
-                text: qsTr("断开")
-                onClicked: remoteDesktop.stopControl()
-                background: Rectangle { radius: 13; color: "#EF4444" }
-                contentItem: Text {
-                    text: parent.text; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.Medium
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            // Divider
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 16
+                color: "#28FFFFFF"
+            }
+
+            // 6. Disconnect circular icon button
+            Rectangle {
+                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                radius: 13
+                color: discMa.containsMouse ? "#45EF4444" : "#24EF4444"
+                border.width: 1
+                border.color: "#55EF4444"
+                Canvas {
+                    anchors.centerIn: parent; width: 12; height: 12
+                    onPaint: {
+                        var ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = "#FCA5A5"
+                        ctx.lineWidth = 1.5
+                        ctx.lineCap = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(2.5, 2.5); ctx.lineTo(9.5, 9.5)
+                        ctx.moveTo(9.5, 2.5); ctx.lineTo(2.5, 9.5)
+                        ctx.stroke()
+                    }
+                }
+                MouseArea {
+                    id: discMa
+                    anchors.fill: parent
+                    hoverEnabled: !platformHelper.isAndroid
+                    onClicked: remoteDesktop.stopControl()
                 }
             }
+        }
+    }
+
+    // Settings & Diagnostics Popover anchored cleanly beneath the pill
+    RemoteSettingsPopover {
+        visible: toolbar.settingsOpen && toolbar.expanded
+        anchors.top: barPill.bottom
+        anchors.topMargin: 8
+        anchors.horizontalCenter: barPill.horizontalCenter
+        showPerfOverlay: toolbar.showPerfOverlay
+        isLandscape: toolbar.isLandscape
+        zoomActive: toolbar.zoomActive
+        onTogglePerfOverlay: function(v) { toolbar.showPerfOverlay = v }
+        onToggleOrientationRequested: toolbar.toggleOrientationRequested()
+        onResetZoomRequested: toolbar.resetZoomRequested()
+        onFeedbackMessage: function(m) { toolbar.feedbackMessage(m) }
+        onCloseRequested: {
+            toolbar.settingsOpen = false
+            toolbar.focusCanvasRequested()
         }
     }
 }
