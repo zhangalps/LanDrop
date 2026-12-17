@@ -331,7 +331,7 @@ Rectangle {
                             Layout.fillWidth: true
                         }
                         Text {
-                            text: "v1.0.0 · 局域网直连快传"
+                            text: "v1.3.0 · 局域网直连快传"
                             color: settingsPane.theme.textMuted
                             font.pixelSize: 12
                         }

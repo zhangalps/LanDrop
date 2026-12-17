@@ -57,11 +57,11 @@ AiAssistantController::AiAssistantController(QObject *parent)
     m_translateModel = s.value(QStringLiteral("ai/translateModel"), QStringLiteral("qwen2.5:3b")).toString().trimmed();
     if (m_translateModel.isEmpty()) m_translateModel = QStringLiteral("qwen2.5:3b");
     m_selectionHotkeyEnabled = s.value(QStringLiteral("ai/selectionHotkeyEnabled"), true).toBool();
-    m_translateHotkey = s.value(QStringLiteral("ai/translateHotkey"), QStringLiteral("Ctrl+Alt+T")).toString().trimmed();
-    if (m_translateHotkey.isEmpty()) m_translateHotkey = QStringLiteral("Ctrl+Alt+T");
+    m_translateHotkey = s.value(QStringLiteral("ai/translateHotkey"), QStringLiteral("Alt+X")).toString().trimmed();
+    if (m_translateHotkey.isEmpty()) m_translateHotkey = QStringLiteral("Alt+X");
     m_screenshotHotkeyEnabled = s.value(QStringLiteral("ai/screenshotHotkeyEnabled"), true).toBool();
-    m_screenshotHotkey = s.value(QStringLiteral("ai/screenshotHotkey"), QStringLiteral("Ctrl+Alt+A")).toString().trimmed();
-    if (m_screenshotHotkey.isEmpty()) m_screenshotHotkey = QStringLiteral("Ctrl+Alt+A");
+    m_screenshotHotkey = s.value(QStringLiteral("ai/screenshotHotkey"), QStringLiteral("Alt+S")).toString().trimmed();
+    if (m_screenshotHotkey.isEmpty()) m_screenshotHotkey = QStringLiteral("Alt+S");
 
     const QStringList defaultLangs{QStringLiteral("中文"), QStringLiteral("英文")};
     m_supportedLanguages = s.value(QStringLiteral("ai/supportedLanguages"), defaultLangs).toStringList();

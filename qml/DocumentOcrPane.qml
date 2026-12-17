@@ -8,7 +8,7 @@ Rectangle {
     required property QtObject theme
     property string currentFileName: ""
     property string savedMdPath: ""
-    property string statusText: qsTr("拖入或选择图片 / PDF，左侧预览原件，右侧对照识别后的 Markdown")
+    property string statusText: qsTr("拖入或选择图片 / PDF 开始识别")
     property string errorText: ""
     property int currentPageIndex: 0
 
@@ -35,7 +35,7 @@ Rectangle {
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("Markdown 文件 (*.md)")]
         onAccepted: {
-            if (aiAssistant.saveMarkdownFile(mdArea.text, selectedFile)) {
+            if (aiAssistant.saveMarkdownFile(mdResultView.markdownText, selectedFile)) {
                 ocrPane.savedMdPath = aiAssistant.localPathFromUrl(selectedFile)
                 ocrPane.toastRequested(qsTr("已保存 Markdown 文件"))
             } else {
@@ -51,7 +51,7 @@ Rectangle {
         currentPageIndex = 0
         errorText = ""
         savedMdPath = ""
-        mdArea.text = ""
+        mdResultView.setMarkdown("")
         statusText = qsTr("准备识别...")
         aiAssistant.processDocumentOcr(fileUrl)
     }
@@ -64,11 +64,11 @@ Rectangle {
             if (ok) {
                 ocrPane.savedMdPath = mdPath
                 ocrPane.statusText = qsTr("已自动保存至: ") + mdPath
-                mdArea.text = markdownText
+                mdResultView.setMarkdown(markdownText)
             } else {
                 ocrPane.errorText = err
                 ocrPane.statusText = qsTr("识别失败")
-                if (markdownText.length > 0) mdArea.text = markdownText
+                if (markdownText.length > 0) mdResultView.setMarkdown(markdownText)
             }
         }
         function onModelTestFinished(role, modelName, ok, message) {
@@ -76,213 +76,224 @@ Rectangle {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Left Column: Original Image / PDF Preview & Drop Zone
-        ColumnLayout {
+        // Unified Top Workspace Bar (full width, ample breathing room)
+        Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredWidth: 1
-            spacing: 0
+            Layout.preferredHeight: 58
+            color: ocrPane.theme.surfaceBg
 
-            Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: 58
-                color: ocrPane.theme.surfaceBg
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 8
-                    Text {
-                        text: ocrPane.currentFileName.length > 0 ? ocrPane.currentFileName : qsTr("原图 / 原文件")
-                        color: ocrPane.theme.textPrimary; font.pixelSize: 14; font.weight: Font.DemiBold
-                        elide: Text.ElideMiddle; Layout.maximumWidth: 140
-                    }
-                    ModelSelectCombo {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 120
-                        theme: ocrPane.theme
-                        selectedModel: aiAssistant.ocrModel
-                        availableModels: aiAssistant.availableModels
-                        onModelChosen: function(m) { aiAssistant.setOcrModel(m) }
-                    }
-                    Button {
-                        text: aiAssistant.testingOcrModel ? qsTr("测试中...") : qsTr("测试")
-                        enabled: !aiAssistant.testingOcrModel
-                        Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
-                        onClicked: aiAssistant.testOcrModel()
-                        background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: ocrPane.theme.accent; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                    Row {
-                        visible: aiAssistant.previewPageUrls.length > 1
-                        spacing: 4
-                        Button {
-                            enabled: ocrPane.currentPageIndex > 0
-                            text: "<"; height: 30; width: 28
-                            onClicked: ocrPane.currentPageIndex--
-                            background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                            contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        }
-                        Text {
-                            height: 30; verticalAlignment: Text.AlignVCenter
-                            text: (ocrPane.currentPageIndex + 1) + " / " + aiAssistant.previewPageUrls.length
-                            color: ocrPane.theme.textBody; font.pixelSize: 12
-                        }
-                        Button {
-                            enabled: ocrPane.currentPageIndex + 1 < aiAssistant.previewPageUrls.length
-                            text: ">"; height: 30; width: 28
-                            onClicked: ocrPane.currentPageIndex++
-                            background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                            contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        }
-                    }
-                    Button {
-                        id: pickFileBtn
-                        enabled: !aiAssistant.busyOcr
-                        text: qsTr("选择图片 / PDF")
-                        Layout.preferredHeight: 34; leftPadding: 14; rightPadding: 14
-                        onClicked: filePicker.open()
-                        background: Rectangle {
-                            radius: 10
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: pickFileBtn.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
-                                GradientStop { position: 1.0; color: pickFileBtn.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
-                            }
-                        }
-                        contentItem: Text { text: pickFileBtn.text; color: "#FFFFFF"; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 18
+                spacing: 12
+
+                Text {
+                    text: qsTr("文档 OCR")
+                    color: ocrPane.theme.textPrimary
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ModelSelectCombo {
+                    Layout.preferredWidth: 260
+                    Layout.maximumWidth: 320
+                    theme: ocrPane.theme
+                    selectedModel: aiAssistant.ocrModel
+                    availableModels: aiAssistant.availableModels
+                    onModelChosen: function(m) { aiAssistant.setOcrModel(m) }
+                }
+
+                Button {
+                    text: aiAssistant.testingOcrModel ? qsTr("测试中...") : qsTr("测试")
+                    enabled: !aiAssistant.testingOcrModel
+                    Layout.preferredHeight: 32
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: aiAssistant.testOcrModel()
+                    background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
+                    contentItem: Text {
+                        text: parent.text; color: ocrPane.theme.accent; font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     }
                 }
-                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: ocrPane.theme.divider }
+
+                Button {
+                    id: pickFileBtn
+                    enabled: !aiAssistant.busyOcr
+                    text: qsTr("选择图片 / PDF")
+                    Layout.preferredHeight: 34
+                    leftPadding: 16; rightPadding: 16
+                    onClicked: filePicker.open()
+                    background: Rectangle {
+                        radius: 10
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: pickFileBtn.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
+                            GradientStop { position: 1.0; color: pickFileBtn.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
+                        }
+                    }
+                    contentItem: Text {
+                        text: pickFileBtn.text; color: "#FFFFFF"; font.pixelSize: 12; font.weight: Font.Medium
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                }
             }
 
             Rectangle {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                Layout.margins: 14; radius: 16
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: 1; color: ocrPane.theme.divider
+            }
+        }
+
+        // Split Dual-Card Workspace
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 14
+            spacing: 14
+
+            // Left Card: Original Image / PDF Preview & Drop Zone
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                radius: 16
                 color: dropArea.containsDrag ? ocrPane.theme.accentSoft : ocrPane.theme.surfaceBg
                 border.width: dropArea.containsDrag ? 1.5 : 1
                 border.color: dropArea.containsDrag ? ocrPane.theme.accent : ocrPane.theme.bubbleBorder
 
-                DropArea {
-                    id: dropArea
-                    anchors.fill: parent
-                    enabled: !aiAssistant.busyOcr
-                    onDropped: function(drop) {
-                        if (drop.hasUrls && drop.urls.length > 0) ocrPane.startFileOcr(drop.urls[0])
-                    }
-                }
-
                 ColumnLayout {
-                    anchors.centerIn: parent
-                    visible: aiAssistant.previewPageUrls.length === 0
-                    spacing: 10
-                    width: parent.width - 48
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("拖入图片或 PDF 文件到此处")
-                        color: ocrPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.Medium
-                    }
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter; Layout.fillWidth: true
-                        wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("支持 PNG / JPG / WebP / PDF，左侧展示原件，右侧实时对比 Markdown 识别结果")
-                        color: ocrPane.theme.textMuted; font.pixelSize: 12
-                    }
-                }
+                    anchors.fill: parent
+                    spacing: 0
 
-                Image {
-                    anchors.fill: parent; anchors.margins: 12
-                    visible: aiAssistant.previewPageUrls.length > 0
-                    source: (aiAssistant.previewPageUrls.length > ocrPane.currentPageIndex)
-                            ? aiAssistant.previewPageUrls[ocrPane.currentPageIndex] : ""
-                    sourceSize.width: 1920
-                    sourceSize.height: 1920
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    smooth: true
-                }
-            }
-        }
+                    // Card Sub-header (aligned 48px height with right card)
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 48
 
-        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: ocrPane.theme.divider }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 12
+                            spacing: 8
 
-        // Right Column: Recognized Markdown Result
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredWidth: 1
-            spacing: 0
+                            Text {
+                                Layout.fillWidth: true
+                                text: ocrPane.currentFileName.length > 0 ? ocrPane.currentFileName : qsTr("原件预览")
+                                color: ocrPane.theme.textPrimary
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideMiddle
+                            }
 
-            Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: 58
-                color: ocrPane.theme.surfaceBg
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 14; spacing: 8
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        Text { text: qsTr("识别结果 (Markdown)"); color: ocrPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.DemiBold }
-                        Text {
-                            text: ocrPane.errorText.length > 0 ? ocrPane.errorText : ocrPane.statusText
-                            color: ocrPane.errorText.length > 0 ? ocrPane.theme.dangerText : (aiAssistant.busyOcr ? ocrPane.theme.accent : ocrPane.theme.textMuted)
-                            font.pixelSize: 11; elide: Text.ElideMiddle; Layout.fillWidth: true
-                        }
-                    }
-                    Button {
-                        enabled: mdArea.text.trim().length > 0
-                        text: qsTr("复制"); Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
-                        onClicked: { platformHelper.copyToClipboard(mdArea.text); ocrPane.toastRequested(qsTr("已复制 Markdown")) }
-                        background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.accent : ocrPane.theme.textMuted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                    Button {
-                        enabled: mdArea.text.trim().length > 0
-                        text: qsTr("另存为"); Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
-                        onClicked: saveAsPicker.open()
-                        background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                    Button {
-                        enabled: ocrPane.savedMdPath.length > 0
-                        text: qsTr("打开文件"); Layout.preferredHeight: 32; leftPadding: 10; rightPadding: 10
-                        onClicked: aiAssistant.openLocalPath(ocrPane.savedMdPath)
-                        background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
-                        contentItem: Text { text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    }
-                    Button {
-                        id: translateMdBtn
-                        enabled: mdArea.text.trim().length > 0
-                        text: qsTr("翻译"); Layout.preferredHeight: 32; leftPadding: 12; rightPadding: 12
-                        onClicked: ocrPane.translateTextRequested(mdArea.text)
-                        background: Rectangle {
-                            radius: 8
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: translateMdBtn.enabled ? ocrPane.theme.accent : ocrPane.theme.divider }
-                                GradientStop { position: 1.0; color: translateMdBtn.enabled ? ocrPane.theme.accentMid : ocrPane.theme.divider }
+                            Row {
+                                visible: aiAssistant.previewPageUrls.length > 1
+                                spacing: 4
+                                Button {
+                                    enabled: ocrPane.currentPageIndex > 0
+                                    text: "<"; height: 28; width: 28
+                                    onClicked: ocrPane.currentPageIndex--
+                                    background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
+                                    contentItem: Text {
+                                        text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                                Text {
+                                    height: 28; verticalAlignment: Text.AlignVCenter
+                                    text: (ocrPane.currentPageIndex + 1) + " / " + aiAssistant.previewPageUrls.length
+                                    color: ocrPane.theme.textBody; font.pixelSize: 12
+                                }
+                                Button {
+                                    enabled: ocrPane.currentPageIndex + 1 < aiAssistant.previewPageUrls.length
+                                    text: ">"; height: 28; width: 28
+                                    onClicked: ocrPane.currentPageIndex++
+                                    background: Rectangle { radius: 8; color: parent.hovered ? ocrPane.theme.accentSoft : ocrPane.theme.inputBg }
+                                    contentItem: Text {
+                                        text: parent.text; color: parent.enabled ? ocrPane.theme.textPrimary : ocrPane.theme.textMuted
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
                             }
                         }
-                        contentItem: Text { text: translateMdBtn.text; color: translateMdBtn.enabled ? "#FFFFFF" : ocrPane.theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+
+                        Rectangle {
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                            height: 1; color: ocrPane.theme.divider
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        DropArea {
+                            id: dropArea
+                            anchors.fill: parent
+                            enabled: !aiAssistant.busyOcr
+                            onDropped: function(drop) {
+                                if (drop.hasUrls && drop.urls.length > 0) ocrPane.startFileOcr(drop.urls[0])
+                            }
+                        }
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            visible: aiAssistant.previewPageUrls.length === 0
+                            spacing: 10
+                            width: parent.width - 48
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("拖入图片或 PDF 文件到此处")
+                                color: ocrPane.theme.textPrimary; font.pixelSize: 15; font.weight: Font.Medium
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter; Layout.fillWidth: true
+                                wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+                                text: qsTr("支持 PNG / JPG / WebP / PDF，左侧展示原件，右侧实时渲染 Markdown 与公式")
+                                color: ocrPane.theme.textMuted; font.pixelSize: 12
+                            }
+                        }
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            visible: aiAssistant.previewPageUrls.length > 0
+                            source: (aiAssistant.previewPageUrls.length > ocrPane.currentPageIndex)
+                                    ? aiAssistant.previewPageUrls[ocrPane.currentPageIndex] : ""
+                            sourceSize.width: 1920
+                            sourceSize.height: 1920
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            smooth: true
+                        }
                     }
                 }
-                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: ocrPane.theme.divider }
             }
 
-            Rectangle {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                Layout.margins: 14; radius: 16
-                color: ocrPane.theme.surfaceBg; border.width: 1; border.color: ocrPane.theme.bubbleBorder
-                Flickable {
-                    anchors.fill: parent; anchors.margins: 12; clip: true
-                    contentWidth: width; contentHeight: mdArea.implicitHeight
-                    TextArea {
-                        id: mdArea
-                        width: parent.width
-                        placeholderText: qsTr("识别后的 Markdown 文本将显示在这里，方便与左侧原图逐行对比...")
-                        placeholderTextColor: ocrPane.theme.textMuted
-                        color: ocrPane.theme.textPrimary; font.pixelSize: 13
-                        wrapMode: TextArea.Wrap; selectByMouse: true; background: null; padding: 4
-                    }
+            // Right Card: Recognized Markdown Result (Preview / Edit)
+            MarkdownResultView {
+                id: mdResultView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                theme: ocrPane.theme
+                statusText: ocrPane.statusText
+                errorText: ocrPane.errorText
+                busy: aiAssistant.busyOcr
+                savedMdPath: ocrPane.savedMdPath
+                onCopyRequested: function(txt) {
+                    platformHelper.copyToClipboard(txt)
+                    ocrPane.toastRequested(qsTr("已复制 Markdown"))
                 }
+                onSaveAsRequested: function() { saveAsPicker.open() }
+                onOpenFileRequested: aiAssistant.openLocalPath(ocrPane.savedMdPath)
+                onTranslateRequested: function(txt) { ocrPane.translateTextRequested(txt) }
             }
         }
     }
